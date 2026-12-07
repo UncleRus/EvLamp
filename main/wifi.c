@@ -75,7 +75,8 @@ static void wifi_handler(void *arg, esp_event_base_t event_base, int32_t event_i
             ESP_LOGI(TAG, "WiFi started in access point mode");
             set_ip_info();
             log_ip_info();
-            bus_send_event(EVENT_NETWORK_UP, NULL, 0);
+            if (bus_send_event(EVENT_NETWORK_UP, NULL, 0) != ESP_OK)
+                ESP_LOGW(TAG, "Could not queue network up event");
             break;
         case WIFI_EVENT_STA_START:
             ESP_LOGI(TAG, "WiFi started in station mode, connecting...");
@@ -88,7 +89,8 @@ static void wifi_handler(void *arg, esp_event_base_t event_base, int32_t event_i
             break;
         case WIFI_EVENT_STA_DISCONNECTED:
             ESP_LOGI(TAG, "WiFi disconnected, reconnecting...");
-            bus_send_event(EVENT_NETWORK_DOWN, NULL, 0);
+            if (bus_send_event(EVENT_NETWORK_DOWN, NULL, 0) != ESP_OK)
+                ESP_LOGW(TAG, "Could not queue network down event");
             if ( (res = esp_wifi_connect()) != ESP_OK )
                 ESP_LOGE(TAG, "WiFi error %d [%s]", res, esp_err_to_name(res));
             break;
@@ -105,11 +107,13 @@ static void ip_handler(void *arg, esp_event_base_t event_base, int32_t event_id,
         case IP_EVENT_STA_GOT_IP:
             ESP_LOGI(TAG, "WiFi got IP address");
             log_ip_info();
-            bus_send_event(EVENT_NETWORK_UP, NULL, 0);
+            if (bus_send_event(EVENT_NETWORK_UP, NULL, 0) != ESP_OK)
+                ESP_LOGW(TAG, "Could not queue network up event");
             break;
         case IP_EVENT_STA_LOST_IP:
             ESP_LOGI(TAG, "WiFi lost IP address, reconnecting");
-            bus_send_event(EVENT_NETWORK_DOWN, NULL, 0);
+            if (bus_send_event(EVENT_NETWORK_DOWN, NULL, 0) != ESP_OK)
+                ESP_LOGW(TAG, "Could not queue network down event");
             if ( (res = esp_wifi_connect()) != ESP_OK )
                 ESP_LOGE(TAG, "WiFi error %d [%s]", res, esp_err_to_name(res));
             break;
