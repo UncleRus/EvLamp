@@ -5,6 +5,8 @@
  */
 #include "effects/peacock.h"
 
+#include <math.h>
+
 #include <lib8tion.h>
 
 #define P_SPEED      0
@@ -21,7 +23,12 @@ esp_err_t effect_peacock_run(framebuffer_t *fb)
 {
     CHECK(fb_begin(fb));
 
-    float t = (float)(esp_timer_get_time() / 1000) / (1000.0f - PARAM_VAL(peacock, P_SPEED) * 4);
+    // The fastest speeds drive the divisor to zero or below, so the phase is
+    // kept in the sin8 argument range and wrapped with a whole number of periods
+    float d = 1000.0f - PARAM_VAL(peacock, P_SPEED) * 4.0f;
+    if (d < 1.0f)
+        d = 1.0f;
+    float t = fmodf((float)(esp_timer_get_time() / 1000), d * 256.0f) / d;
 
     for (size_t x = 0; x < fb->width; x++)
         for (size_t y = 0; y < fb->height; y++)
