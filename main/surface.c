@@ -457,6 +457,9 @@ esp_err_t surface_next_effect()
 
 esp_err_t surface_set_brightness(uint8_t val)
 {
+    // changing a setting must not start the animation, remember the state
+    bool playing = surface_is_playing();
+
     CHECK(surface_pause());
 
     vol_settings.brightness = val;
@@ -465,7 +468,8 @@ esp_err_t surface_set_brightness(uint8_t val)
 
     ESP_LOGI(TAG, "Brightness set to %d", val);
 
-    CHECK(surface_play());
+    if (playing)
+        CHECK(surface_play());
 
     return ESP_OK;
 }
@@ -481,6 +485,9 @@ esp_err_t surface_increment_brightness(int8_t val)
 esp_err_t surface_set_fps(uint8_t val)
 {
     CHECK_ARG(val > 0 && val <= FPS_MAX);
+
+    // changing a setting must not start the animation, remember the state
+    bool playing = surface_is_playing();
 
     uint8_t limit = max_fps_for_leds(block_leds);
     if (val > limit)
@@ -498,7 +505,8 @@ esp_err_t surface_set_fps(uint8_t val)
 
     ESP_LOGI(TAG, "FPS set to %d", val);
 
-    CHECK(surface_play());
+    if (playing)
+        CHECK(surface_play());
 
     return ESP_OK;
 }
