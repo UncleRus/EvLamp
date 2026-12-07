@@ -4,21 +4,40 @@ Clean implementation of Alex Guyver's FireLamp analogue in pure C for ESP32.
 
 ## What it does
 
-Display beautiful effects on a multiple matrices of NxN WS2812B/SK6812/APA106/SM16703 LEDs.
+Display beautiful effects on one or more matrices of NxN WS2812B/SK6812/APA106/SM16703 LEDs.
 
 ### Features
 
-- ~30 very beautiful effects from different authors, each with set of parameters
+- 32 very beautiful effects from different authors, each with set of parameters
+- GIF effect: built-in animations plus your own GIF files uploaded from the web interface
 - WiFi connectivity in station or access point modes (support for DHCP/static IP addressing)
 - [JSON HTTP API for remote controlling](API.md)
 - Embedded webserver for remote controlling from browser
-- *TODO: OTA*
+
+![Web interface](images/web_main.png)
+
+## Compatibility
+
+| Chip | Supported | LED matrices (blocks) |
+|---|---|---|
+| ESP32 | yes | up to 8 |
+| ESP32-S3 | yes | up to 4 |
+| ESP32-S2, ESP32-C3, ESP32-C6 and others | no | — |
+
+The number of blocks is limited by the amount of RMT transmit channels: the ESP32 has 8 of them,
+the ESP32-S3 has only 4 (although the peripheral itself has 8 channels). The firmware uses one RMT
+channel per matrix, so four blocks is the maximum on the ESP32-S3. If more blocks
+are configured, the extra ones are disabled at startup with a message in the log.
+
+The ESP32-S3 also has no GPIO22..GPIO25. The default pins for this chip are chosen accordingly
+(buttons on 12/13/14, blocks 6 and 7 on 21 and 18), and any pin that does not exist on the current
+chip is skipped with a warning instead of aborting the firmware.
 
 ## Hardware
 
 You will need:
 
-- ESP32 or ESP32-S3 (ESP32-S2/ESP32-C3/ESP32-C4 and others are not supported)
+- ESP32 or ESP32-S3 (see the compatibility table above)
 - One or more WS2812B/SK6812/APA106/SM16703 LED matrices
 - 4 buttons:
     - Main: long press - On/Off, click - next effect
@@ -59,37 +78,79 @@ This configuration is the simplest supported.
 
 ### Multiple LED matrices (blocks) configuration
 
-You can connect up to 8 LED matrices of the same size to different GPIO pins and achieve high resolution
-rendering of the effect. For example:
+You can connect up to 8 LED matrices of the same size to different GPIO pins (up to 4 on the
+ESP32-S3) and achieve high resolution rendering of the effect. For example:
 
 ![4 blocks configuration example](images/2x2_blocks.png)
 
 ### Minimal recommended configuration
 
-1 block, 16x16 LEDs, 90 fps max.
+1 block, 16x16 LEDs, 100 fps max.
 
 ### Maximal recommended configuration
 
 2x4 blocks, each 32x16 LEDs.
 Total screen dimensions: 64x64, 4096 LEDs, 60 fps max.
 
+The frame rate is limited by the firmware depending on the total number of LEDs: the requested
+value is clamped to the maximum that the current layout can handle.
+
 ### Changing LED layout
 
 Configure your LED layout at runtime by API or in browser ("Menu -> LEDs Settings"):
 
-![LED layout configuration](images/led_config.png)
+![LED layout configuration](images/web_leds.png)
 
-## Changing default settings 
+## GIF effect
+
+The "Gif image" effect plays animated GIFs on the matrix. Four animations are built in
+(coin, disk, hero and torch), and any of them can be replaced.
+
+- Open the effect parameters and pick a file in the "File" list.
+- "Auto switch" changes the GIF after "Period, s" seconds, either in order or randomly
+  ("Random order"), and the period itself can be randomized ("Random period"). A GIF is always
+  played at least one full cycle before switching.
+- "GIF files" section of the page uploads and deletes your own GIFs.
+
+Up to 16 GIF files can be stored, each one up to 64 KiB and up to 128x128 pixels. Files are kept
+in a separate LittleFS partition (960 KiB), so they survive firmware updates of the application;
+the built-in animations are copied there on the first boot. Upload, download and delete are also
+available through the [API](API.md).
+
+![GIF effect](images/web_gif.png)
+
+## Changing default settings
 
 You can select GPIOs, set default WiFi config, LED layout and more in `idf.py menuconfig`
-(`*** EvLamp configuration ***`). 
+(`*** EvLamp configuration ***`).
 
 ## How to build firmware
 
-- Setup latest ESP-IDF master
+- Setup ESP-IDF v6.1 (the version this firmware is tested with)
 - `git clone https://github.com/UncleRus/EvLamp.git`
 - `git submodule init --recursive --remote`
+- `idf.py set-target esp32` or `idf.py set-target esp32s3`
 - `idf.py menuconfig`
 - `idf.py build`
 - `idf.py erase-flash` (not necessary but recommended)
 - `idf.py flash` to upload firmware to ESP
+
+The flash layout is described in `partitions.csv`: two OTA application slots of 1.5 MB each and a
+960 KiB storage partition for GIF files. If you are updating a device that was flashed with an
+older layout, use the full `idf.py flash` (not `app-flash`), otherwise the partition table and
+the storage partition will not match the firmware.
+
+## Security and limitations
+
+There is no authentication and no TLS: anyone who can reach the device on the network can control
+the lamp and read or change its settings. Run it only in a trusted network segment, or keep it in
+access point mode with a password, where the device is reachable only by clients you let in.
+
+Also keep in mind:
+
+- the web interface and the API serve plain HTTP, so the traffic can be observed in an open or
+  untrusted WiFi network;
+- no more than 8 LED matrices on the ESP32 and 4 on the ESP32-S3;
+- no more than 16 GIF files, 64 KiB each, 128x128 pixels max;
+- the LED brightness is limited by `Current limit, mA` setting (see the LEDs settings page) - do
+  not raise it beyond what your power supply can deliver.
