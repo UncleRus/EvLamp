@@ -47,6 +47,13 @@ typedef enum {
 
 #define DEFAULT_WIFI_AP_MAXCONN 5
 
+// ESP32 and ESP32-S3 are 2.4 GHz only, so the access point channel is either
+// 0 (let the driver pick one) or an explicit channel. The driver starts with
+// the world country code (01), which allows only 1..11: a higher value makes
+// the access point refuse to start and leaves the device without a web UI.
+#define WIFI_AP_CHANNEL_AUTO    0
+#define WIFI_AP_CHANNEL_MAX     11
+
 #if CONFIG_EL_LED_TYPE_APA106
     #define DEFAULT_LED_TYPE LED_TYPE_APA106
 #elif CONFIG_EL_LED_TYPE_SK6812

@@ -102,6 +102,22 @@ static bool sys_settings_fix_leds()
     return fixed;
 }
 
+// The channel is a uint8_t, so a stale blob can hold any value. The driver
+// rejects everything outside 0..13 and then the access point never starts,
+// which leaves a device without a web interface unreachable.
+static bool sys_settings_fix_wifi()
+{
+    bool fixed = false;
+
+    if (sys_settings.wifi.ap.channel > WIFI_AP_CHANNEL_MAX)
+    {
+        sys_settings.wifi.ap.channel = sys_defaults.wifi.ap.channel;
+        fixed = true;
+    }
+
+    return fixed;
+}
+
 // The strings are stored in fixed size arrays without their length, so a blob
 // written by a different build or by a partial write may leave them without
 // the trailing zero. Cut them at the field boundary and replace the access
@@ -277,14 +293,17 @@ esp_err_t sys_settings_load()
         return sys_settings_reset();
 
     bool strings_fixed = sys_settings_fix_strings();
+    bool wifi_fixed = sys_settings_fix_wifi();
     bool leds_fixed = sys_settings_fix_leds();
 
     if (strings_fixed)
         ESP_LOGW(TAG, "Stored strings are not valid, corrected values will be used");
+    if (wifi_fixed)
+        ESP_LOGW(TAG, "Stored Wi-Fi settings are not supported by the hardware, corrected values will be used");
     if (leds_fixed)
         ESP_LOGW(TAG, "LED settings are not supported by the hardware, corrected values will be used");
 
-    if (strings_fixed || leds_fixed)
+    if (strings_fixed || wifi_fixed || leds_fixed)
     {
         if (sys_settings_save() != ESP_OK)
             ESP_LOGW(TAG, "Could not save corrected settings");
