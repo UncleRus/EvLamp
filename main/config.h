@@ -27,6 +27,10 @@ typedef enum {
 ////////////////////////////////////////////////////////////////////////////////
 /// Settings
 
+// The magic doubles as the settings layout version: bump it whenever
+// system_settings_t or volatile_settings_t changes its layout, so that a
+// stored blob of an older layout is discarded instead of being reinterpreted.
+// A mismatch resets the settings to the build defaults (including Wi-Fi ones).
 #define SETTINGS_MAGIC 0xbeef001a
 
 #ifdef CONFIG_EL_WIFI_MODE_AP
