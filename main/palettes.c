@@ -23,6 +23,10 @@ static const rgb_t p_lava[] = {
     C_DARK_RED, C_DARK_RED, C_RED, C_ORANGE,
     C_WHITE, C_ORANGE, C_RED, C_DARK_RED
 };
+// The palette of the original lava effect: mostly black with glowing ridges
+static const rgb_t p_lava_classic[] = {
+    C_BLACK, C_BLACK, C_BLACK, C_DARK_RED, C_RED, C_YELLOW, C_WHITE
+};
 static const rgb_t p_heat[] = {
     C_BLACK,
     { .r = 0x33, .g = 0, .b = 0 }, { .r = 0x66, .g = 0, .b = 0 }, { .r = 0x99, .g = 0, .b = 0 }, C_RED,
@@ -63,4 +67,5 @@ const palette_def_t palettes[PALETTE_MAX] = {
     [PALETTE_OCEAN]          = DECL_PALETTE(p_ocean),
     [PALETTE_FOREST]         = DECL_PALETTE(p_forest),
     [PALETTE_PARTY]          = DECL_PALETTE(p_party),
+    [PALETTE_LAVA_CLASSIC]   = DECL_PALETTE(p_lava_classic),
 };
