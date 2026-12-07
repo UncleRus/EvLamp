@@ -3,6 +3,8 @@
 
 #include "effect.h"
 
+#include <stdio.h>
+
 extern EFFECT_PARAMS(gif, 5);
 
 esp_err_t effect_gif_prepare(framebuffer_t *fb);
@@ -17,7 +19,7 @@ size_t effect_gif_size(size_t idx);
 
 void effect_gif_reload_list(void);
 
-esp_err_t effect_gif_validate(const uint8_t *data, size_t size, const char **err_msg);
+esp_err_t effect_gif_validate(FILE *f, const char **err_msg);
 
 #define DESCR_EFFECT_GIF DECL_EFFECT_FULL(gif, "Gif image")
 

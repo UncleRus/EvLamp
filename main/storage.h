@@ -3,6 +3,8 @@
 
 #include "common.h"
 
+#include <stdio.h>
+
 #define STORAGE_MOUNT_POINT "/storage"
 #define GIF_STORAGE_DIR     STORAGE_MOUNT_POINT "/gifs"
 #define GIF_SEED_MARKER     GIF_STORAGE_DIR "/.seeded"
@@ -26,6 +28,19 @@ size_t storage_gifs_list(gif_file_info_t *out, size_t max_count);
 esp_err_t storage_gif_read(const char *name, uint8_t **out_data, size_t *out_size);
 
 esp_err_t storage_gif_save(const char *name, const uint8_t *data, size_t size);
+
+// Streaming upload: open the temp file, feed the body in chunks, then either commit
+// (rename to the slot name) or abort (drop the temp file). One upload at a time.
+esp_err_t storage_gif_upload_open(const char *name);
+
+esp_err_t storage_gif_upload_write(const void *data, size_t len);
+
+// Temporary file opened for reading, for validating what has just been written.
+FILE *storage_gif_upload_reader(void);
+
+esp_err_t storage_gif_upload_commit(void);
+
+void storage_gif_upload_abort(void);
 
 esp_err_t storage_gif_delete(const char *name);
 

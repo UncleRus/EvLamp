@@ -8,6 +8,8 @@
 #include "effects/gif.h"
 #include "surface.h"
 
+#define GIF_UPLOAD_CHUNK 4096
+
 static esp_err_t respond_json(httpd_req_t *req, cJSON *resp)
 {
     httpd_resp_set_type(req, "application/json");
@@ -839,6 +841,12 @@ static esp_err_t post_gif(httpd_req_t *req)
         || strncmp(type, "image/gif", sizeof("image/gif") - 1))
         return respond_api(req, ESP_ERR_INVALID_ARG, "Content-Type must be image/gif");
 
+    if (req->content_len <= 0)
+        return respond_api(req, ESP_ERR_INVALID_ARG, "Empty request body");
+
+    if ((size_t) req->content_len > GIF_MAX_FILE_SIZE)
+        return respond_api(req, ESP_ERR_INVALID_SIZE, "GIF is larger than 64 KiB");
+
     int slot = storage_gif_free_slot();
     if (slot < 0)
         return respond_api(req, ESP_ERR_NO_MEM, "No free GIF slots, delete a GIF first");
@@ -846,42 +854,69 @@ static esp_err_t post_gif(httpd_req_t *req)
     char name[16];
     storage_gif_slot_name((unsigned) slot, name, sizeof(name));
 
-    if (req->content_len <= 0)
-        return respond_api(req, ESP_ERR_INVALID_ARG, "Empty request body");
+    err = storage_gif_upload_open(name);
+    if (err != ESP_OK)
+        return respond_api(req, err, err == ESP_ERR_NO_MEM ? "No free GIF slots, delete a GIF first"
+                                                          : "Failed to start the upload");
 
-    if ((size_t) req->content_len > GIF_MAX_FILE_SIZE)
-        return respond_api(req, ESP_ERR_INVALID_SIZE, "GIF is larger than 64 KiB");
-
-    uint8_t *buf = malloc((size_t) req->content_len);
-    if (!buf)
-        return respond_api(req, ESP_ERR_NO_MEM, "Not enough memory for the GIF, try a smaller file");
+    // The body goes straight to the temporary file, chunk by chunk, so the
+    // device does not need a buffer as large as the GIF itself.
+    char *chunk = malloc(GIF_UPLOAD_CHUNK);
+    if (!chunk)
+    {
+        storage_gif_upload_abort();
+        return respond_api(req, ESP_ERR_NO_MEM, "Not enough memory for the upload buffer");
+    }
 
     size_t received = 0;
     while (received < (size_t) req->content_len)
     {
-        int r = httpd_req_recv(req, (char *) buf + received, (size_t) req->content_len - received);
+        size_t left = (size_t) req->content_len - received;
+        if (left > GIF_UPLOAD_CHUNK)
+            left = GIF_UPLOAD_CHUNK;
+
+        int r = httpd_req_recv(req, chunk, left);
         if (r == HTTPD_SOCK_ERR_TIMEOUT)
             continue;
         if (r <= 0)
         {
-            free(buf);
+            free(chunk);
+            storage_gif_upload_abort();
             return respond_api(req, ESP_FAIL, "Failed to receive the request body");
         }
+
+        err = storage_gif_upload_write(chunk, (size_t) r);
+        if (err != ESP_OK)
+        {
+            free(chunk);
+            storage_gif_upload_abort();
+            return respond_api(req, err, err == ESP_ERR_INVALID_SIZE ? "GIF is larger than 64 KiB"
+                                                                     : "No space left for another GIF");
+        }
+
         received += (size_t) r;
     }
+    free(chunk);
 
-    err = effect_gif_validate(buf, received, &msg);
-    if (err == ESP_OK)
-        err = storage_gif_save(name, buf, received);
-    free(buf);
+    FILE *check = storage_gif_upload_reader();
+    if (!check)
+    {
+        storage_gif_upload_abort();
+        return respond_api(req, ESP_FAIL, "Failed to read back the uploaded GIF");
+    }
+
+    err = effect_gif_validate(check, &msg);
+    fclose(check);
 
     if (err != ESP_OK)
     {
-        if (!msg)
-            msg = err == ESP_ERR_NO_MEM ? "No space left for another GIF"
-                    : "Failed to save the GIF";
+        storage_gif_upload_abort();
         return respond_api(req, err, msg);
     }
+
+    err = storage_gif_upload_commit();
+    if (err != ESP_OK)
+        return respond_api(req, err, "Failed to save the GIF");
 
     effect_gif_reload_list();
     refresh_active_gif(gif_index_of_current_effect());

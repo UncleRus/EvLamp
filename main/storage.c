@@ -14,6 +14,12 @@
 static SemaphoreHandle_t storage_lock = NULL;
 static bool mounted = false;
 
+static FILE *upload_file = NULL;
+static bool upload_active = false;
+static char upload_name[GIF_MAX_NAME_LEN + 1];
+static char upload_tmp_path[sizeof(GIF_STORAGE_DIR) + 16];
+static size_t upload_size = 0;
+
 static int cmp_gif_info(const void *a, const void *b)
 {
     const gif_file_info_t *ga = (const gif_file_info_t *) a;
@@ -212,20 +218,38 @@ esp_err_t storage_gif_save(const char *name, const uint8_t *data, size_t size)
 {
     CHECK_ARG(data && size > 0 && size <= GIF_MAX_FILE_SIZE && storage_gif_valid_name(name));
 
+    esp_err_t err = storage_gif_upload_open(name);
+    if (err != ESP_OK)
+        return err;
+
+    err = storage_gif_upload_write(data, size);
+    if (err != ESP_OK)
+    {
+        storage_gif_upload_abort();
+        return err;
+    }
+
+    return storage_gif_upload_commit();
+}
+
+esp_err_t storage_gif_upload_open(const char *name)
+{
+    CHECK_ARG(storage_gif_valid_name(name));
+
     if (!mounted)
         return ESP_ERR_INVALID_STATE;
+    if (upload_active)
+        return ESP_ERR_INVALID_STATE;
+
+    esp_err_t err = ESP_OK;
 
     xSemaphoreTake(storage_lock, portMAX_DELAY);
 
-    esp_err_t err = ESP_OK;
     char path[sizeof(GIF_STORAGE_DIR) + GIF_MAX_NAME_LEN + 2];
-    char tmp_path[sizeof(GIF_STORAGE_DIR) + 16];
     build_path(path, sizeof(path), name);
-    snprintf(tmp_path, sizeof(tmp_path), "%s/.upload.tmp", GIF_STORAGE_DIR);
 
     struct stat st;
-    bool exists = (stat(path, &st) == 0);
-    if (!exists)
+    if (stat(path, &st) != 0)
     {
         gif_file_info_t files[GIF_MAX_FILES];
         if (list_unlocked(files, GIF_MAX_FILES) >= GIF_MAX_FILES)
@@ -235,38 +259,113 @@ esp_err_t storage_gif_save(const char *name, const uint8_t *data, size_t size)
         }
     }
 
-    FILE *f = fopen(tmp_path, "wb");
-    if (!f)
+    snprintf(upload_tmp_path, sizeof(upload_tmp_path), "%s/.upload.tmp", GIF_STORAGE_DIR);
+    upload_file = fopen(upload_tmp_path, "wb");
+    if (!upload_file)
     {
-        ESP_LOGE(TAG, "Failed to open %s for writing: errno %d", tmp_path, errno);
+        ESP_LOGE(TAG, "Failed to open %s for writing: errno %d", upload_tmp_path, errno);
         err = ESP_FAIL;
         goto exit;
     }
 
-    size_t written = fwrite(data, 1, size, f);
-    int closed = fclose(f);
-    if (written != size || closed != 0)
-    {
-        unlink(tmp_path);
-        ESP_LOGE(TAG, "Failed to write GIF '%s' (%u/%u bytes)", name, (unsigned) written, (unsigned) size);
-        err = ESP_ERR_NO_MEM;
-        goto exit;
-    }
-
-    unlink(path);
-    if (rename(tmp_path, path) != 0)
-    {
-        unlink(tmp_path);
-        ESP_LOGE(TAG, "Failed to rename temp GIF to '%s': errno %d", name, errno);
-        err = ESP_FAIL;
-        goto exit;
-    }
-
-    ESP_LOGI(TAG, "Saved GIF '%s' (%u bytes)", name, (unsigned) size);
+    strlcpy(upload_name, name, sizeof(upload_name));
+    upload_size = 0;
+    upload_active = true;
 
 exit:
     xSemaphoreGive(storage_lock);
     return err;
+}
+
+esp_err_t storage_gif_upload_write(const void *data, size_t len)
+{
+    if (!upload_file)
+        return ESP_ERR_INVALID_STATE;
+
+    if (!len)
+        return ESP_OK;
+
+    if (upload_size + len > GIF_MAX_FILE_SIZE)
+        return ESP_ERR_INVALID_SIZE;
+
+    size_t written = fwrite(data, 1, len, upload_file);
+    if (written != len)
+        return ESP_ERR_NO_MEM;
+
+    upload_size += len;
+    return ESP_OK;
+}
+
+FILE *storage_gif_upload_reader(void)
+{
+    if (!upload_active)
+        return NULL;
+
+    // LittleFS shows the real size of the file only once the writing
+    // handle is closed, so the reader cannot be opened before that.
+    if (upload_file)
+    {
+        int closed = fclose(upload_file);
+        upload_file = NULL;
+        if (closed != 0)
+            return NULL;
+    }
+
+    return fopen(upload_tmp_path, "rb");
+}
+
+esp_err_t storage_gif_upload_commit(void)
+{
+    if (!upload_active)
+        return ESP_ERR_INVALID_STATE;
+
+    if (upload_file)
+    {
+        int closed = fclose(upload_file);
+        upload_file = NULL;
+        if (closed != 0)
+        {
+            storage_gif_upload_abort();
+            ESP_LOGE(TAG, "Failed to write GIF '%s' (%u bytes)", upload_name, (unsigned) upload_size);
+            return ESP_ERR_NO_MEM;
+        }
+    }
+
+    xSemaphoreTake(storage_lock, portMAX_DELAY);
+
+    char path[sizeof(GIF_STORAGE_DIR) + GIF_MAX_NAME_LEN + 2];
+    build_path(path, sizeof(path), upload_name);
+
+    unlink(path);
+    esp_err_t err = ESP_OK;
+    if (rename(upload_tmp_path, path) != 0)
+    {
+        unlink(upload_tmp_path);
+        ESP_LOGE(TAG, "Failed to rename temp GIF to '%s': errno %d", upload_name, errno);
+        err = ESP_FAIL;
+    }
+    else
+        ESP_LOGI(TAG, "Saved GIF '%s' (%u bytes)", upload_name, (unsigned) upload_size);
+
+    xSemaphoreGive(storage_lock);
+
+    upload_active = false;
+    return err;
+}
+
+void storage_gif_upload_abort(void)
+{
+    if (!upload_active)
+        return;
+
+    if (upload_file)
+    {
+        fclose(upload_file);
+        upload_file = NULL;
+    }
+
+    unlink(upload_tmp_path);
+    upload_active = false;
 }
 
 esp_err_t storage_gif_delete(const char *name)

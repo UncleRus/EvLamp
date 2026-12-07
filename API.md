@@ -589,9 +589,8 @@ The file is placed into the lowest free slot, its name is assigned by the device
 
 The request body is the raw GIF file, `Content-Type: image/gif` is required. Maximum size is
 64 KiB; the GIF must be a valid image, frames larger than 128x128 pixels are not supported.
-The file is buffered in RAM while it is received and decoded for validation, so the free heap of
-the device is the practical ceiling: on boards without PSRAM uploads above roughly 48 KiB may be
-rejected with `ESP_ERR_NO_MEM` even though they fit the size limit.
+The body is written to the storage partition while it is received, so the upload itself does not
+need memory for the whole file.
 
 ```bash
 curl -X POST -H "Content-Type: image/gif" --data-binary @cat.gif http://192.168.4.1/api/gifs

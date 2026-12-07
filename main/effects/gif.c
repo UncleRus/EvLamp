@@ -139,67 +139,157 @@ void effect_gif_reload_list(void)
         effect_gif_params[P_FILE].value = 0;
 }
 
-esp_err_t effect_gif_validate(const uint8_t *data, size_t size, const char **err_msg)
+static bool gif_skip_bytes(FILE *f, size_t len)
+{
+    return fseek(f, (long) len, SEEK_CUR) == 0;
+}
+
+static bool gif_skip_subblocks(FILE *f)
+{
+    int len;
+    while ((len = fgetc(f)) > 0)
+    {
+        if (!gif_skip_bytes(f, (size_t) len))
+            return false;
+    }
+    return len == 0;
+}
+
+// Walks the GIF block structure from the stream, so an upload can be checked
+// without keeping the whole file in RAM. The real decode still happens in
+// load_gif(); a file that passes here but breaks libnsgif falls back to the
+// first slot.
+esp_err_t effect_gif_validate(FILE *f, const char **err_msg)
 {
     if (err_msg)
         *err_msg = NULL;
 
-    if (!data || size < 6 || (memcmp(data, "GIF87a", 6) != 0 && memcmp(data, "GIF89a", 6) != 0))
+    if (!f)
     {
         if (err_msg)
             *err_msg = "Not a valid GIF file";
         return ESP_ERR_INVALID_ARG;
     }
 
-    nsgif_t *tmp = NULL;
-    nsgif_error res = nsgif_create(&bitmap_callbacks, NSGIF_BITMAP_FMT_ABGR8888, &tmp);
-    if (res != NSGIF_OK)
+    uint8_t header[13];
+    if (fread(header, 1, sizeof(header), f) != sizeof(header)
+        || (memcmp(header, "GIF87a", 6) != 0 && memcmp(header, "GIF89a", 6) != 0))
     {
         if (err_msg)
-            *err_msg = "Out of memory creating GIF decoder";
-        return ESP_ERR_NO_MEM;
-    }
-
-    res = nsgif_data_scan(tmp, size, data);
-    nsgif_data_complete(tmp);
-    if (res != NSGIF_OK)
-    {
-        nsgif_destroy(tmp);
-        if (err_msg)
-        {
-            static char scan_err[80];
-            snprintf(scan_err, sizeof(scan_err), "Corrupted or unsupported GIF (%s)", nsgif_strerror(res));
-            *err_msg = scan_err;
-        }
+            *err_msg = "Not a valid GIF file";
         return ESP_ERR_INVALID_ARG;
     }
 
-    const nsgif_info_t *info = nsgif_get_info(tmp);
-    if (!info || info->frame_count == 0 || info->width == 0 || info->height == 0)
+    uint32_t width = (uint32_t) header[6] | ((uint32_t) header[7] << 8);
+    uint32_t height = (uint32_t) header[8] | ((uint32_t) header[9] << 8);
+    uint8_t packed = header[10];
+
+    if (width == 0 || height == 0)
     {
-        nsgif_destroy(tmp);
         if (err_msg)
             *err_msg = "GIF has no displayable frames";
         return ESP_ERR_INVALID_ARG;
     }
 
-    if (info->width > GIF_MAX_DIM || info->height > GIF_MAX_DIM)
+    if (width > GIF_MAX_DIM || height > GIF_MAX_DIM)
     {
-        nsgif_destroy(tmp);
         if (err_msg)
             *err_msg = "GIF dimensions exceed 128x128 limit";
         return ESP_ERR_INVALID_ARG;
     }
 
-    nsgif_rect_t rect;
-    uint32_t delay_cs, frame;
-    res = nsgif_frame_prepare(tmp, &rect, &delay_cs, &frame);
-    nsgif_destroy(tmp);
-
-    if (res != NSGIF_OK)
+    if ((packed & 0x80) && !gif_skip_bytes(f, 3u << ((packed & 0x07) + 1)))
     {
         if (err_msg)
-            *err_msg = "Failed to prepare first GIF frame";
+            *err_msg = "Unexpected end of GIF data";
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    size_t frames = 0;
+    bool terminated = false;
+
+    for (;;)
+    {
+        int block = fgetc(f);
+        if (block == EOF)
+            break;
+
+        if (block == 0x3B)
+        {
+            terminated = true;
+            break;
+        }
+
+        if (block == 0x21)
+        {
+            // Extension: label, then data sub-blocks
+            if (fgetc(f) == EOF || !gif_skip_subblocks(f))
+            {
+                if (err_msg)
+                    *err_msg = "Unexpected end of GIF data";
+                return ESP_ERR_INVALID_ARG;
+            }
+            continue;
+        }
+
+        if (block == 0x2C)
+        {
+            // Image descriptor: left, top, width, height, packed
+            uint8_t desc[9];
+            if (fread(desc, 1, sizeof(desc), f) != sizeof(desc))
+            {
+                if (err_msg)
+                    *err_msg = "Unexpected end of GIF data";
+                return ESP_ERR_INVALID_ARG;
+            }
+
+            uint32_t frame_width = (uint32_t) desc[4] | ((uint32_t) desc[5] << 8);
+            uint32_t frame_height = (uint32_t) desc[6] | ((uint32_t) desc[7] << 8);
+            uint8_t frame_packed = desc[8];
+
+            if (frame_width == 0 || frame_height == 0
+                || frame_width > GIF_MAX_DIM || frame_height > GIF_MAX_DIM)
+            {
+                if (err_msg)
+                    *err_msg = "GIF dimensions exceed 128x128 limit";
+                return ESP_ERR_INVALID_ARG;
+            }
+
+            if ((frame_packed & 0x80) && !gif_skip_bytes(f, 3u << ((frame_packed & 0x07) + 1)))
+            {
+                if (err_msg)
+                    *err_msg = "Unexpected end of GIF data";
+                return ESP_ERR_INVALID_ARG;
+            }
+
+            // LZW minimum code size, then the image data sub-blocks
+            if (fgetc(f) == EOF || !gif_skip_subblocks(f))
+            {
+                if (err_msg)
+                    *err_msg = "Unexpected end of GIF data";
+                return ESP_ERR_INVALID_ARG;
+            }
+
+            frames++;
+            continue;
+        }
+
+        if (err_msg)
+            *err_msg = "Not a valid GIF file";
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    if (frames == 0)
+    {
+        if (err_msg)
+            *err_msg = "GIF has no displayable frames";
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    if (!terminated)
+    {
+        if (err_msg)
+            *err_msg = "Unexpected end of GIF data";
         return ESP_ERR_INVALID_ARG;
     }
 
