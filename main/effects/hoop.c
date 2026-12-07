@@ -26,13 +26,15 @@ esp_err_t effect_hoop_run(framebuffer_t *fb)
     uint8_t t = m / 15;
     uint8_t u = t * 2;
 
-    uint8_t div_x = 256 / fb->width;
-    uint8_t div_y = 256 / fb->height;
-    if (!div_x) div_x = 1;
-    if (!div_y) div_y = 1;
-
+    // Scale by multiplying instead of dividing by 256 / size: the division
+    // only lands inside the framebuffer when the size divides 256, otherwise
+    // it leaves the last columns dark.
     for (size_t i = 0; i < fb->width / 4 * 3; i++)
-        fb_set_pixel_hsv(fb, sin8(t + i * 20) / div_x, sin8(u + i * 20) / div_y, hsv_from_values(i * 19, 255, 255));
+    {
+        size_t x = (size_t) sin8(t + i * 20) * fb->width / 256;
+        size_t y = (size_t) sin8(u + i * 20) * fb->height / 256;
+        fb_set_pixel_hsv(fb, x, y, hsv_from_values(i * 19, 255, 255));
+    }
 
     fb_blur2d(fb, 32);
 
