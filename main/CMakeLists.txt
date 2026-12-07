@@ -52,6 +52,7 @@ idf_component_register(
 		effects/dunes.c
 		effects/octopus.c
 		effects/nuclear.c
+		effects/tor3d.c
 
 	EMBED_FILES
 		${EMBED}/web/jquery.js
