@@ -58,18 +58,11 @@ idf_component_register(
 		${EMBED}/web/index.html
 		${EMBED}/web/favicon.svg
 		${EMBED}/web/favicon.ico
-		${EMBED}/gifs/heart.gif
-		${EMBED}/gifs/heart2.gif
-		${EMBED}/gifs/boldman.gif
+
 		${EMBED}/gifs/coin.gif
 		${EMBED}/gifs/disk.gif
-		${EMBED}/gifs/girl.gif
-		${EMBED}/gifs/hairyman.gif
 		${EMBED}/gifs/hero.gif
-		${EMBED}/gifs/disk.gif
 		${EMBED}/gifs/torch.gif
-		${EMBED}/gifs/zombie.gif
-		${EMBED}/gifs/cutebear.gif
 )
 
 # Warn when the configured LED geometry cannot be refreshed at the configured
