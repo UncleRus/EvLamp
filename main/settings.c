@@ -196,11 +196,6 @@ esp_err_t settings_init()
 
 esp_err_t sys_settings_reset()
 {
-    if (!strlen((const char *) sys_defaults.wifi.ap.password))
-        sys_defaults.wifi.ap.authmode = WIFI_AUTH_OPEN;
-    if (!strlen((const char *) sys_defaults.wifi.sta.password))
-        sys_defaults.wifi.sta.threshold.authmode = WIFI_AUTH_OPEN;
-
     memcpy(&sys_settings, &sys_defaults, sizeof(system_settings_t));
     if (sys_settings_fix_leds())
         ESP_LOGW(TAG, "Default LED settings do not fit hardware limits and were corrected");

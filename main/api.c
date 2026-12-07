@@ -308,9 +308,10 @@ static esp_err_t post_settings_wifi(httpd_req_t *req)
     }
     const char *ap_password = cJSON_GetStringValue(ap_password_item);
     len = strlen(ap_password);
-    if (len >= sizeof(sys_settings.wifi.ap.password))
+    // WPA2 passphrase is 8..63 characters, an empty password makes an open network
+    if (len && (len < 8 || len >= sizeof(sys_settings.wifi.ap.password)))
     {
-        msg = "ap.password too long";
+        msg = "ap.password must be empty or 8..63 characters";
         err = ESP_ERR_INVALID_ARG;
         goto exit;
     }
@@ -324,9 +325,10 @@ static esp_err_t post_settings_wifi(httpd_req_t *req)
     }
     const char *sta_password = cJSON_GetStringValue(sta_password_item);
     len = strlen(sta_password);
-    if (len >= sizeof(sys_settings.wifi.sta.password))
+    // WPA2 passphrase is 8..63 characters, an empty password makes an open network
+    if (len && (len < 8 || len >= sizeof(sys_settings.wifi.sta.password)))
     {
-        msg = "sta.password too long";
+        msg = "sta.password must be empty or 8..63 characters";
         err = ESP_ERR_INVALID_ARG;
         goto exit;
     }
