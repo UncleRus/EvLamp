@@ -101,7 +101,6 @@ static void wifi_handler(void *arg, esp_event_base_t event_base, int32_t event_i
 
 static void ip_handler(void *arg, esp_event_base_t event_base, int32_t event_id, void *event_data)
 {
-    esp_err_t res = ESP_OK;
     switch (event_id)
     {
         case IP_EVENT_STA_GOT_IP:
@@ -111,11 +110,13 @@ static void ip_handler(void *arg, esp_event_base_t event_base, int32_t event_id,
                 ESP_LOGW(TAG, "Could not queue network up event");
             break;
         case IP_EVENT_STA_LOST_IP:
-            ESP_LOGI(TAG, "WiFi lost IP address, reconnecting");
+            // The address can go away without the connection being lost (DHCP
+            // lease renewal, applying a static address). Reconnecting here is
+            // both useless and wrong: the station is still associated, and
+            // esp_wifi_connect() would only report ESP_ERR_WIFI_CONN.
+            ESP_LOGW(TAG, "WiFi lost IP address");
             if (bus_send_event(EVENT_NETWORK_DOWN, NULL, 0) != ESP_OK)
                 ESP_LOGW(TAG, "Could not queue network down event");
-            if ( (res = esp_wifi_connect()) != ESP_OK )
-                ESP_LOGE(TAG, "WiFi error %d [%s]", res, esp_err_to_name(res));
             break;
         default:
             break;
