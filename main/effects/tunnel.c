@@ -27,6 +27,8 @@ static const uint32_t pal[] = {
     0x41a6f6, 0x73eff7, 0xf4f4f4, 0x94b0c2, 0x566c86, 0x333c57
 };
 
+static const int pal_size = sizeof(pal) / sizeof(pal[0]);
+
 esp_err_t effect_tunnel_prepare(framebuffer_t *fb)
 {
     half_width = fb->width / 2;
@@ -40,7 +42,7 @@ esp_err_t effect_tunnel_run(framebuffer_t *fb)
     CHECK(fb_begin(fb));
 
     rgb_t *pixel = last;
-    uint8_t c;
+    int c;
 
     float t = ((esp_timer_get_time() / 1000) % (21 * (201 - PARAM_VAL(tunnel, P_SPEED)) * 2)) / (201.0f - PARAM_VAL(tunnel, P_SPEED)), z, q, w;
     for (int8_t y = -half_height - half_height / 8; y < half_height - half_height / 8; y++)
@@ -55,7 +57,14 @@ esp_err_t effect_tunnel_run(framebuffer_t *fb)
             else if (-y * (q - t) < 99.f / (powf(x * (q - t) / 50.f, 2) + 1))
                 c = (q == z) ? fmodf(z, 2) : 3;
             else
+                // with a negative y the index grows as 9 - y / 3 past the palette
                 c = 9 - y / 3 - ((0x2 >> (-y % 3)) & 1);
+
+            if (c < 0)
+                c = 0;
+            else if (c >= pal_size)
+                c = pal_size - 1;
+
             *pixel-- = rgb_from_code(pal[c]);
         }
         rgb_t *src = pixel + 1;
