@@ -53,6 +53,8 @@ esp_err_t webserver_restart()
     {
         ESP_LOGI(TAG, "HTTPD started, trying to stop...");
         httpd_stop(server);
+        // httpd_stop() frees the handle, keeping it would leave a dangling pointer
+        server = NULL;
     }
 
     httpd_config_t config = HTTPD_DEFAULT_CONFIG();
@@ -61,8 +63,25 @@ esp_err_t webserver_restart()
     config.stack_size = HTTPD_STACK_SIZE;
     config.lru_purge_enable = true;
 
-    CHECK(httpd_start(&server, &config));
-    CHECK(init());
+    // start into a local variable, so a failed start cannot leave a stale handle
+    httpd_handle_t handle = NULL;
+    esp_err_t res = httpd_start(&handle, &config);
+    if (res != ESP_OK)
+    {
+        ESP_LOGE(TAG, "Could not start HTTPD: %s", esp_err_to_name(res));
+        return res;
+    }
+    server = handle;
+
+    res = init();
+    if (res != ESP_OK)
+    {
+        ESP_LOGE(TAG, "Could not register HTTPD handlers: %s", esp_err_to_name(res));
+        httpd_stop(server);
+        server = NULL;
+
+        return res;
+    }
 
     ESP_LOGI(TAG, "HTTPD started on port %d, free mem: %lu bytes", config.server_port, esp_get_free_heap_size());
 
