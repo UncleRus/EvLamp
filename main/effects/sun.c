@@ -36,10 +36,13 @@ esp_err_t effect_sun_prepare(framebuffer_t *fb)
 static void generate_bump(framebuffer_t *fb)
 {
     size_t time = esp_timer_get_time() / 4000;
-    size_t i = 0;
-    for (size_t x = 0; x < fb->width + 2; x++)
-        for (size_t y = 0; y < fb->height + 2; y++)
-            bump_map[i++] = inoise8_3d_raw(x * 25, y * 25, time) / 2;
+    // The map is stored row by row with the same stride the reader uses, while
+    // the noise arguments stay swapped: on a square matrix this gives exactly
+    // the same picture as the original column-major fill, and on a rectangular
+    // one both sides finally agree on the layout.
+    for (size_t y = 0; y < fb->height + 2; y++)
+        for (size_t x = 0; x < fb->width + 2; x++)
+            bump_map[y * (fb->width + 2) + x] = inoise8_3d_raw(y * 25, x * 25, time) / 2;
 }
 
 esp_err_t effect_sun_run(framebuffer_t *fb)
