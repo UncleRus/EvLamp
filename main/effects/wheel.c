@@ -1,7 +1,6 @@
 /**
  * Radiant wheel effect
  */
-#include <color.h>
 #include <lib8tion.h>
 #include <math.h>
 #include "wheel.h"
@@ -25,51 +24,6 @@ EFFECT_PARAMS(wheel, 6) = {
 #define BLACK_TH 40
 #define BRIGHT_TH 200
 
-#define TWO_PI 6.2831853f
-
-// Both ray colors are converted to RGB once per parameter change instead of
-// once per pixel: the brightness curve does not depend on the position
-static rgb_t palette1[256];
-static rgb_t palette2[256];
-
-static void build_palette(rgb_t *palette, uint8_t hue, uint8_t sat)
-{
-    for (size_t i = 0; i < 256; i++)
-    {
-        uint8_t val = (uint8_t) i;
-        val = val > BRIGHT_TH ? val : val / 2;
-        val = val < BLACK_TH ? 0 : val;
-        palette[i] = hsv2rgb_rainbow(hsv_from_values(hue, sat, val));
-    }
-}
-
-/// atan2 approximation without a library call, error is below 0.07 degrees
-static inline float fast_atan2f(float y, float x)
-{
-    float ax = fabsf(x);
-    float ay = fabsf(y);
-    float a = ax > ay ? ay / (ax + 1e-6f) : ax / (ay + 1e-6f);
-    float s = a * a;
-    float r = ((-0.0464964749f * s + 0.15931422f) * s - 0.327622764f) * s * a + a;
-    if (ay > ax)
-        r = 1.57079637f - r;
-    if (x < 0.0f)
-        r = 3.14159274f - r;
-    if (y < 0.0f)
-        r = -r;
-    return r;
-}
-
-esp_err_t effect_wheel_prepare(framebuffer_t *fb)
-{
-    (void) fb;
-
-    build_palette(palette1, PARAM_VAL(wheel, P_HUE1), PARAM_VAL(wheel, P_SAT1));
-    build_palette(palette2, PARAM_VAL(wheel, P_HUE2), PARAM_VAL(wheel, P_SAT2));
-
-    return ESP_OK;
-}
-
 esp_err_t effect_wheel_run(framebuffer_t *fb)
 {
     CHECK(fb_begin(fb));
@@ -83,20 +37,26 @@ esp_err_t effect_wheel_run(framebuffer_t *fb)
     float offs_y = sinf(t / 2) * fb->height / 3;
     float offs_x = sinf(t / 3) * fb->width / 3;
 
-    // 16-bit phase keeps the quantisation error of a whole turn below 1/256
-    uint16_t phase = (uint16_t)(t * speed * (65536.0f / TWO_PI));
-    float ray_step = (float)PARAM_VAL(wheel, P_RAYS) * (65536.0f / TWO_PI);
-
     for (int x = 0; x < fb->width; x++)
         for (int y = 0; y < fb->height; y++)
         {
-            float angle = fast_atan2f((float)x - cx + offs_x, (float)y - cy + offs_y);
-            uint16_t th = (uint16_t)(angle * ray_step + (float)phase);
-            int16_t s = sin16(th);
-            uint16_t val = (uint16_t)((int32_t)abs(s) * 255 / 32767);
+            int16_t v = (int16_t)(sinf(PARAM_VAL(wheel, P_RAYS) * atan2f((float)x - cx + offs_x, (float)y - cy + offs_y) + t * speed) * 255);
 
-            fb_set_pixel_rgb(fb, x, fb->height - 1 - y,
-                    (s > 0 ? palette1 : palette2)[val > 255 ? 255 : val]);
+            hsv_t color;
+            color.val = abs(v);
+            color.val = color.val > BRIGHT_TH ? color.val : color.val / 2;
+            color.val = color.val < BLACK_TH ? 0 : color.val;
+            if (v > 0)
+            {
+                color.hue = PARAM_VAL(wheel, P_HUE1);
+                color.sat = PARAM_VAL(wheel, P_SAT1);
+            }
+            else
+            {
+                color.hue = PARAM_VAL(wheel, P_HUE2);
+                color.sat = PARAM_VAL(wheel, P_SAT2);
+            }
+            fb_set_pixel_hsv(fb, x, fb->height - 1 - y, color);
         }
 
     return fb_end(fb);
