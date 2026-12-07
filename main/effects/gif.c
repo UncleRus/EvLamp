@@ -1,12 +1,14 @@
 #include "effects/gif.h"
+#include "storage.h"
 #include <nsgif.h>
 #include <esp_random.h>
+#include <string.h>
 
 #define EMBED_GIF(name) \
     extern const uint8_t embed_##name##_start[] asm("_binary_"#name"_gif_start"); \
     extern const uint8_t embed_##name##_end[] asm("_binary_"#name"_gif_end")
 
-#define USE_EMBED_GIF(name) { .start = embed_##name##_start, .end = embed_##name##_end }
+#define USE_EMBED_GIF(n) { .start = embed_##n##_start, .end = embed_##n##_end }
 
 EMBED_GIF(coin);
 EMBED_GIF(disk);
@@ -19,14 +21,17 @@ typedef struct
     const uint8_t *end;
 } embed_gif_t;
 
-static const embed_gif_t gifs[] = {
+static const embed_gif_t builtin_gifs[] = {
     USE_EMBED_GIF(coin),
     USE_EMBED_GIF(disk),
     USE_EMBED_GIF(hero),
     USE_EMBED_GIF(torch),
 };
 
-static const size_t gifs_count = sizeof(gifs) / sizeof(embed_gif_t);
+static const size_t builtin_gifs_count = sizeof(builtin_gifs) / sizeof(embed_gif_t);
+
+static gif_file_info_t gifs[GIF_MAX_FILES];
+static size_t gifs_count = 0;
 
 #define P_FILE         0
 #define P_AUTO         1
@@ -35,7 +40,7 @@ static const size_t gifs_count = sizeof(gifs) / sizeof(embed_gif_t);
 #define P_RANDOM_TIME  4
 
 EFFECT_PARAMS(gif, 5) = {
-    DECL_PARAM_RANGE(P_FILE, "File", 0, sizeof(gifs) / sizeof(embed_gif_t) - 1, 0),
+    DECL_PARAM_RANGE(P_FILE, "File", 0, sizeof(builtin_gifs) / sizeof(embed_gif_t) - 1, 0),
     DECL_PARAM_BOOL(P_AUTO, "Auto switch", 0),
     DECL_PARAM_BOOL(P_RANDOM_ORDER, "Random order", 0),
     DECL_PARAM_RANGE(P_PERIOD, "Period, s", 1, 120, 30),
@@ -43,6 +48,7 @@ EFFECT_PARAMS(gif, 5) = {
 };
 
 static nsgif_t *gif = NULL;
+static uint8_t *gif_buf = NULL;
 static const nsgif_info_t *gif_info;
 static uint32_t next_frame_time = 0;
 static uint32_t next_switch_time = 0;
@@ -52,7 +58,9 @@ static int32_t pos_x = 0, pos_y = 0;
 
 static nsgif_bitmap_t *bitmap_create(int width, int height)
 {
-    return calloc(width * height, 4);
+    if (width <= 0 || height <= 0 || width > GIF_MAX_DIM || height > GIF_MAX_DIM)
+        return NULL;
+    return calloc((size_t) width * (size_t) height, 4);
 }
 
 static void bitmap_destroy(nsgif_bitmap_t *bitmap)
@@ -84,6 +92,116 @@ static nsgif_bitmap_cb_vt bitmap_callbacks = {
     .get_rowspan = NULL
 };
 
+static void seed_builtin_gifs(void)
+{
+    if (!storage_gifs_seed_pending())
+        return;
+
+    for (size_t i = 0; i < builtin_gifs_count; i++)
+    {
+        char name[16];
+        storage_gif_slot_name((unsigned) i, name, sizeof(name));
+
+        size_t size = (size_t) (builtin_gifs[i].end - builtin_gifs[i].start);
+        esp_err_t err = storage_gif_save(name, builtin_gifs[i].start, size);
+        if (err != ESP_OK)
+        {
+            ESP_LOGW(TAG, "Could not store built-in GIF as '%s' (%s)", name, esp_err_to_name(err));
+            return;
+        }
+    }
+
+    storage_gifs_seed_done();
+    ESP_LOGI(TAG, "Stored %u built-in GIFs into %s", (unsigned) builtin_gifs_count, GIF_STORAGE_DIR);
+}
+
+size_t effect_gif_count(void)
+{
+    return gifs_count;
+}
+
+const char *effect_gif_name(size_t idx)
+{
+    return idx < gifs_count ? gifs[idx].name : NULL;
+}
+
+size_t effect_gif_size(size_t idx)
+{
+    return idx < gifs_count ? gifs[idx].size : 0;
+}
+
+void effect_gif_reload_list(void)
+{
+    seed_builtin_gifs();
+    gifs_count = storage_gifs_list(gifs, GIF_MAX_FILES);
+    effect_gif_params[P_FILE].max = gifs_count ? (uint8_t) (gifs_count - 1) : 0;
+    if (effect_gif_params[P_FILE].value >= gifs_count)
+        effect_gif_params[P_FILE].value = 0;
+}
+
+esp_err_t effect_gif_validate(const uint8_t *data, size_t size, const char **err_msg)
+{
+    if (err_msg)
+        *err_msg = NULL;
+
+    if (!data || size < 6 || (memcmp(data, "GIF87a", 6) != 0 && memcmp(data, "GIF89a", 6) != 0))
+    {
+        if (err_msg)
+            *err_msg = "Not a valid GIF file";
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    nsgif_t *tmp = NULL;
+    nsgif_error res = nsgif_create(&bitmap_callbacks, NSGIF_BITMAP_FMT_ABGR8888, &tmp);
+    if (res != NSGIF_OK)
+    {
+        if (err_msg)
+            *err_msg = "Out of memory creating GIF decoder";
+        return ESP_ERR_NO_MEM;
+    }
+
+    res = nsgif_data_scan(tmp, size, data);
+    nsgif_data_complete(tmp);
+    if (res != NSGIF_OK)
+    {
+        nsgif_destroy(tmp);
+        if (err_msg)
+            *err_msg = "Corrupted or unsupported GIF";
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    const nsgif_info_t *info = nsgif_get_info(tmp);
+    if (!info || info->frame_count == 0 || info->width == 0 || info->height == 0)
+    {
+        nsgif_destroy(tmp);
+        if (err_msg)
+            *err_msg = "GIF has no displayable frames";
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    if (info->width > GIF_MAX_DIM || info->height > GIF_MAX_DIM)
+    {
+        nsgif_destroy(tmp);
+        if (err_msg)
+            *err_msg = "GIF dimensions exceed 128x128 limit";
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    nsgif_rect_t rect;
+    uint32_t delay_cs, frame;
+    res = nsgif_frame_prepare(tmp, &rect, &delay_cs, &frame);
+    nsgif_destroy(tmp);
+
+    if (res != NSGIF_OK)
+    {
+        if (err_msg)
+            *err_msg = "Failed to prepare first GIF frame";
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    return ESP_OK;
+}
+
 static uint32_t pick_switch_delay_cs(void)
 {
     uint32_t period_cs = (uint32_t) PARAM_VAL(gif, P_PERIOD) * 100;
@@ -109,39 +227,72 @@ static size_t pick_next_gif(size_t current, size_t count)
     return (current + 1) % count;
 }
 
-static esp_err_t load_gif(framebuffer_t *fb, size_t idx)
+static void release_gif(void)
 {
     if (gif)
     {
         nsgif_destroy(gif);
         gif = NULL;
     }
+    if (gif_buf)
+    {
+        free(gif_buf);
+        gif_buf = NULL;
+    }
+}
+
+static esp_err_t load_gif(framebuffer_t *fb, size_t idx)
+{
+    release_gif();
+
+    if (!gifs_count)
+    {
+        ESP_LOGW(TAG, "No GIF files in %s", GIF_STORAGE_DIR);
+        CHECK(fb_begin(fb));
+        fb_clear(fb);
+        CHECK(fb_end(fb));
+        return ESP_OK;
+    }
 
     if (idx >= gifs_count)
         idx = 0;
 
+    const char *name = gifs[idx].name;
+    size_t size = 0;
+    esp_err_t rerr = storage_gif_read(name, &gif_buf, &size);
+    if (rerr != ESP_OK || !gif_buf || !size)
+    {
+        release_gif();
+        ESP_LOGE(TAG, "Could not read GIF '%s' (%s)", name, esp_err_to_name(rerr));
+        CHECK(fb_begin(fb));
+        fb_clear(fb);
+        CHECK(fb_end(fb));
+        return ESP_OK;
+    }
+
+    const uint8_t *data = gif_buf;
+
     nsgif_error res = nsgif_create(&bitmap_callbacks, NSGIF_BITMAP_FMT_ABGR8888, &gif);
     if (res != NSGIF_OK)
     {
+        release_gif();
         ESP_LOGE(TAG, "Error creating GIF handler: %d (%s)", res, nsgif_strerror(res));
         return ESP_FAIL;
     }
 
-    size_t size = gifs[idx].end - gifs[idx].start;
-    res = nsgif_data_scan(gif, size, (uint8_t *)gifs[idx].start);
+    res = nsgif_data_scan(gif, size, data);
     nsgif_data_complete(gif);
 
     if (res != NSGIF_OK)
     {
-        nsgif_destroy(gif);
-        gif = NULL;
-        ESP_LOGE(TAG, "Error loading GIF %u: %d (%s)", (unsigned) idx, res, nsgif_strerror(res));
+        release_gif();
+        ESP_LOGE(TAG, "Error loading GIF #%u '%s': %d (%s)", (unsigned) idx, name, res, nsgif_strerror(res));
         return ESP_FAIL;
     }
 
     gif_info = nsgif_get_info(gif);
-    ESP_LOGI(TAG, "GIF #%u: frame_count=%lu, width=%lu, height=%lu",
-            (unsigned) idx, gif_info->frame_count, gif_info->width, gif_info->height);
+    ESP_LOGI(TAG, "GIF #%u (%s): frame_count=%lu, width=%lu, height=%lu",
+            (unsigned) idx, name, gif_info->frame_count, gif_info->width, gif_info->height);
 
     pos_x = (int32_t) fb->width / 2 - (int32_t) gif_info->width / 2;
     pos_y = (int32_t) fb->height / 2 - (int32_t) gif_info->height / 2;
@@ -160,11 +311,13 @@ static esp_err_t load_gif(framebuffer_t *fb, size_t idx)
 
 static bool should_switch(uint32_t time_cs)
 {
-    return PARAM_VAL(gif, P_AUTO) && gifs_count > 1 && (int32_t) (time_cs - next_switch_time) >= 0;
+    return PARAM_VAL(gif, P_AUTO) && gifs_count > 1
+            && (int32_t) (time_cs - next_switch_time) >= 0;
 }
 
 esp_err_t effect_gif_prepare(framebuffer_t *fb)
 {
+    effect_gif_reload_list();
     return load_gif(fb, PARAM_VAL(gif, P_FILE));
 }
 

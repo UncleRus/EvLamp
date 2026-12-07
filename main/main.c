@@ -1,8 +1,10 @@
 #include "common.h"
 #include "settings.h"
+#include "storage.h"
 #include "wifi.h"
 #include "bus.h"
 #include "effect.h"
+#include "effects/gif.h"
 #include "surface.h"
 #include "input.h"
 #include "webserver.h"
@@ -101,6 +103,11 @@ void app_main()
     ESP_ERROR_CHECK(sys_settings_load());
     // Load volatile settings
     ESP_ERROR_CHECK(vol_settings_load());
+    // Initialize LittleFS storage for GIF files
+    esp_err_t storage_res = storage_init();
+    if (storage_res != ESP_OK)
+        ESP_LOGW(TAG, "Storage unavailable (%s), GIF effect has no files", esp_err_to_name(storage_res));
+    effect_gif_reload_list();
     // Load effect parameters
     ESP_ERROR_CHECK(effects_init());
     // Init surface

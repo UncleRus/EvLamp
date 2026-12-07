@@ -89,6 +89,13 @@
 			</div>
 			<div class="cell-val"></div>
 		</div>
+		<div class="row" id="param_select">
+			<div class="cell-name"></div>
+			<div class="cell-max">
+				<select class="fullwidth"></select>
+			</div>
+			<div class="cell-val"></div>
+		</div>
 		<!-- Main page -->
 		<div id="f_main">
 			<section class="card">
@@ -131,6 +138,19 @@
 					<h2>Effect parameters</h2>
 				</div>
 				<div id="effect_params"></div>
+			</section>
+			<section class="card" id="gif_card" style="display: none;">
+				<div class="card-head">
+					<h2>GIF files</h2>
+				</div>
+				<div id="gif_list"></div>
+				<div class="ui-widget">
+					<label for="i_gif_file">Add GIF (max 128 KB):</label>
+					<input type="file" id="i_gif_file" accept="image/gif" />
+				</div>
+				<div class="buttons">
+					<button id="b_gif_upload" class="ui-button">Upload</button>
+				</div>
 			</section>
 		</div>
 		<!-- Wifi form -->
@@ -372,6 +392,7 @@
 		let $fps_val = $('#fps-val');
 		let $param_range = $('#param_range');
 		let $param_bool = $('#param_bool');
+		let $param_select = $('#param_select');
 
 		// load info
 		$.getJSON('/api/info', function(info) {
@@ -424,7 +445,7 @@
 				effect: parseInt($effect.val()),
 				params: []
 			};
-			$effect_params.find('input').each(function(i, el) {
+			$effect_params.find('input, select').each(function(i, el) {
 				let $el = $(el);
 				switch ($el.prop('type'))
 				{
@@ -433,6 +454,9 @@
 						break;
 					case 'checkbox':
 						req.params.push(+$el.prop('checked'));
+						break;
+					case 'select-one':
+						req.params.push(parseInt($el.val()));
 						break;
 				}
 			});
@@ -458,11 +482,29 @@
 				console.log(res);
 				$effect.val(res.effect);
 				$effect_params.html('');
+				let has_items = false;
 				res.params.forEach(function(p, i) {
 					let $param = undefined;
 					let $input = undefined;
+					if (p.items) has_items = true;
 					switch (p.type) {
 						case 0:
+							if (p.items) {
+								$param = $param_select.clone().prop('id', 'param' + i).data('id', i);
+								$param.appendTo($effect_params);
+								$param.find('.cell-name').html(p.name);
+								let $select = $param.find('select');
+								p.items.forEach(function(name, idx) {
+									$('<option>').appendTo($select).prop('value', idx).html(name);
+								});
+								$select.val(Math.min(p.value, p.items.length - 1));
+								$param.find('.cell-val').html(p.value);
+								$select.change(function () {
+									$param.find('.cell-val').html($(this).val());
+									post_effect_params();
+								});
+								break;
+							}
 							$param = $param_range.clone().prop('id', 'param' + i).data('id', i);
 							$param.appendTo($effect_params);
 							$param.find('.cell-name').html(p.name);
@@ -489,8 +531,75 @@
 							break;
 					}
 				});
+
+				if (has_items) {
+					$('#gif_card').show();
+					refresh_gifs();
+				} else {
+					$('#gif_card').hide();
+				}
 			});
 		}
+
+		let gif_max_file_size = 0;
+
+		function refresh_gifs()
+		{
+			$.getJSON('/api/gifs', function(res) {
+				gif_max_file_size = res.max_file_size;
+				let $list = $('#gif_list').html('');
+				if (!res.gifs.length) {
+					$('<div class="ui-widget">')
+							.text('No GIF files yet. Upload one below.')
+							.appendTo($list);
+				}
+				res.gifs.forEach(function(g) {
+					let $row = $('<div class="ui-widget">');
+					$('<label>').text(g.name + ' \u2014 ' + (g.size / 1024).toFixed(1) + ' KB').appendTo($row);
+					$('<button class="ui-button cancel">').text('Delete').click(function() {
+						$.ajax({
+							type: 'POST',
+							url: '/api/gifs/delete',
+							contentType: 'application/json',
+							data: JSON.stringify({ name: g.name }),
+							error: function(err) {
+								alert(err.status + ' ' + err.statusText);
+							},
+							success: function(res) {
+								if (res.result != 0) return alert(res.message);
+								refresh_gifs();
+								get_effect_params();
+							}
+						});
+					}).appendTo($row);
+					$row.appendTo($list);
+				});
+			});
+		}
+
+		$('#b_gif_upload').click(function() {
+			let file = $('#i_gif_file').prop('files')[0];
+			if (!file) return alert('Choose a GIF file first');
+			if (gif_max_file_size && file.size > gif_max_file_size)
+				return alert('GIF is larger than ' + (gif_max_file_size / 1024) + ' KB');
+			$.ajax({
+				type: 'POST',
+				url: '/api/gifs',
+				contentType: 'image/gif',
+				processData: false,
+				data: file,
+				error: function(err) {
+					let msg = err.responseJSON && err.responseJSON.message;
+					alert(err.status + ' ' + err.statusText + (msg ? ': ' + msg : ''));
+				},
+				success: function(res) {
+					if (res.result != 0) return alert(res.message);
+					$('#i_gif_file').val('');
+					refresh_gifs();
+					get_effect_params();
+				}
+			});
+		});
 		
 		$effect.change(function() {
 			let val = parseInt($(this).val());

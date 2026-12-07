@@ -9,6 +9,7 @@ idf_component_register(
 		common.c
 		main.c
 		settings.c
+		storage.c
 		wifi.c
 		bus.c
 		effect.c

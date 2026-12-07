@@ -477,7 +477,8 @@ The request body is ignored, but the `Content-Type: application/json` header is 
       "min": <Integer, Minimal value>,
       "max": <Integer, Maximal value>,
       "default": <Integer, Default value>,
-      "value": <Integer, Current value>
+      "value": <Integer, Current value>,
+      "items": [ <String, Optional, file names for file list parameters> ]
     },
     ...
   ]
@@ -535,6 +536,97 @@ Set Palette = 1 and Scale = 60 for the "Fire" effect.
 {
   "effect": 1,
   "params": [ 1, 60 ]
+}
+```
+
+### Response
+
+```jsonc
+{
+  "result": <Integer, Result code. 0 - no errors>,
+  "name": <String, Name of the result code, "ESP_OK" for result code 0>,
+  "message": <String, Error message if result code != 0>
+}
+```
+
+---
+
+## Get list of GIF files
+
+The GIF effect plays GIF files stored on the device. The device ships with four GIFs in the
+`g00.gif`..`g03.gif` slots, and any of them can be deleted or replaced. Slots are numbered
+`g00.gif`..`g15.gif`; deleting a file frees its slot and the next upload takes the lowest free slot.
+
+### Request
+
+**GET** `/api/gifs`
+
+### Response
+
+```jsonc
+{
+  "gifs": [
+    {
+      "name": <String, File name, e.g. "g00.gif">,
+      "size": <Integer, File size in bytes>
+    },
+    ...
+  ],
+  "max_file_size": <Integer, Maximum accepted GIF size in bytes>,
+  "max_files": <Integer, Number of available slots>
+}
+```
+
+---
+
+## Upload a GIF file
+
+The file is placed into the lowest free slot, its name is assigned by the device.
+
+### Request
+
+**POST** `/api/gifs`
+
+The request body is the raw GIF file, `Content-Type: image/gif` is required. Maximum size is
+128 KiB; the GIF must be a valid image, frames larger than 128x128 pixels are not supported.
+
+```bash
+curl -X POST -H "Content-Type: image/gif" --data-binary @cat.gif http://192.168.4.1/api/gifs
+```
+
+### Response
+
+```jsonc
+{
+  "result": <Integer, Result code. 0 - no errors>,
+  "name": <String, Name of the result code, "ESP_OK" for result code 0>,
+  "message": <String, Error message if result code != 0>
+}
+```
+
+---
+
+## Download a GIF file
+
+### Request
+
+**GET** `/api/gifs/file?name=g00.gif`
+
+### Response
+
+Raw GIF file with `Content-Type: image/gif`.
+
+---
+
+## Delete a GIF file
+
+### Request
+
+**POST** `/api/gifs/delete`
+
+```jsonc
+{
+  "name": <String, File name to delete, e.g. "g00.gif">
 }
 ```
 

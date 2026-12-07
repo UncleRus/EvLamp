@@ -7,3 +7,4 @@ dependencies:
   esp-idf-lib/framebuffer: "*"
   esp-idf-lib/lib8tion: "*"
   esp-idf-lib/noise: "*"
+  joltwallet/littlefs: "*"

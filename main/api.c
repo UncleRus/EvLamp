@@ -3,7 +3,9 @@
 #include <lwip/ip_addr.h>
 #include <esp_ota_ops.h>
 #include "settings.h"
+#include "storage.h"
 #include "effect.h"
+#include "effects/gif.h"
 #include "surface.h"
 
 static esp_err_t respond_json(httpd_req_t *req, cJSON *resp)
@@ -29,6 +31,11 @@ static esp_err_t respond_api(httpd_req_t *req, esp_err_t err, const char *messag
     return respond_json(req, resp);
 }
 
+static bool is_gif_effect(size_t effect)
+{
+    return effect < effects_count && effects[effect].run == effect_gif_run;
+}
+
 static cJSON *effect_params_json(size_t effect)
 {
     cJSON *params = cJSON_CreateArray();
@@ -42,14 +49,22 @@ static cJSON *effect_params_json(size_t effect)
         cJSON_AddNumberToObject(p, "default", effects[effect].params[c].def);
         cJSON_AddNumberToObject(p, "value", effects[effect].params[c].value);
         cJSON_AddNumberToObject(p, "type", effects[effect].params[c].type);
+
+        // The GIF effect lets the user pick between the GIF files in storage
+        if (is_gif_effect(effect) && !strcmp(effects[effect].params[c].name, "File"))
+        {
+            cJSON *items = cJSON_AddArrayToObject(p, "items");
+            for (size_t i = 0; i < effect_gif_count(); i++)
+                cJSON_AddItemToArray(items, cJSON_CreateString(effect_gif_name(i)));
+        }
     }
     return params;
 }
 
-// Rejects requests sent by other sites (CSRF) and requests without a JSON body.
-// A browser always adds `Origin` to cross-origin POST requests, so a mismatch
-// with `Host` means the request was not made by our own web UI.
-static esp_err_t check_request(httpd_req_t *req, const char **msg)
+// Rejects requests sent by other sites (CSRF). A browser always adds `Origin`
+// to cross-origin POST requests, so a mismatch with `Host` means the request
+// was not made by our own web UI.
+static esp_err_t check_origin(httpd_req_t *req, const char **msg)
 {
     *msg = NULL;
 
@@ -67,6 +82,15 @@ static esp_err_t check_request(httpd_req_t *req, const char **msg)
             return ESP_ERR_INVALID_ARG;
         }
     }
+
+    return ESP_OK;
+}
+
+static esp_err_t check_request(httpd_req_t *req, const char **msg)
+{
+    esp_err_t err = check_origin(req, msg);
+    if (err != ESP_OK)
+        return err;
 
     // Cross-origin JSON requests need a CORS preflight, which we never approve
     char type[40];
@@ -760,6 +784,206 @@ static const httpd_uri_t route_post_lamp_state = {
 
 ////////////////////////////////////////////////////////////////////////////////
 
+static size_t gif_index_of_current_effect(void)
+{
+    return vol_settings.effect;
+}
+
+// Re-prepares the GIF effect when it is the active one, so a new or deleted
+// file shows up immediately instead of on the next effect change
+static void refresh_active_gif(size_t effect)
+{
+    if (!is_gif_effect(effect) || vol_settings.effect != effect)
+        return;
+
+    esp_err_t err = surface_prepare_effect(effect);
+    if (err != ESP_OK)
+        ESP_LOGW(TAG, "Could not reload the GIF effect (%s)", esp_err_to_name(err));
+}
+
+static esp_err_t get_gifs(httpd_req_t *req)
+{
+    effect_gif_reload_list();
+
+    cJSON *res = cJSON_CreateObject();
+    cJSON *gifs = cJSON_AddArrayToObject(res, "gifs");
+    for (size_t i = 0; i < effect_gif_count(); i++)
+    {
+        cJSON *item = cJSON_CreateObject();
+        cJSON_AddItemToArray(gifs, item);
+        cJSON_AddStringToObject(item, "name", effect_gif_name(i));
+        cJSON_AddNumberToObject(item, "size", (double) effect_gif_size(i));
+    }
+
+    cJSON_AddNumberToObject(res, "max_file_size", GIF_MAX_FILE_SIZE);
+    cJSON_AddNumberToObject(res, "max_files", GIF_MAX_FILES);
+
+    return respond_json(req, res);
+}
+
+static const httpd_uri_t route_get_gifs = {
+    .uri = "/api/gifs",
+    .method = HTTP_GET,
+    .handler = get_gifs
+};
+
+static esp_err_t post_gif(httpd_req_t *req)
+{
+    const char *msg = NULL;
+    esp_err_t err = check_origin(req, &msg);
+    if (err != ESP_OK)
+        return respond_api(req, err, msg);
+
+    char type[40];
+    if (httpd_req_get_hdr_value_str(req, "Content-Type", type, sizeof(type)) != ESP_OK
+        || strncmp(type, "image/gif", sizeof("image/gif") - 1))
+        return respond_api(req, ESP_ERR_INVALID_ARG, "Content-Type must be image/gif");
+
+    int slot = storage_gif_free_slot();
+    if (slot < 0)
+        return respond_api(req, ESP_ERR_NO_MEM, "No free GIF slots, delete a GIF first");
+
+    char name[16];
+    storage_gif_slot_name((unsigned) slot, name, sizeof(name));
+
+    if (req->content_len <= 0)
+        return respond_api(req, ESP_ERR_INVALID_ARG, "Empty request body");
+
+    if ((size_t) req->content_len > GIF_MAX_FILE_SIZE)
+        return respond_api(req, ESP_ERR_INVALID_SIZE, "GIF is larger than 128 KiB");
+
+    uint8_t *buf = malloc((size_t) req->content_len);
+    if (!buf)
+        return respond_api(req, ESP_ERR_NO_MEM, "Out of memory");
+
+    size_t received = 0;
+    while (received < (size_t) req->content_len)
+    {
+        int r = httpd_req_recv(req, (char *) buf + received, (size_t) req->content_len - received);
+        if (r == HTTPD_SOCK_ERR_TIMEOUT)
+            continue;
+        if (r <= 0)
+        {
+            free(buf);
+            return respond_api(req, ESP_FAIL, "Failed to receive the request body");
+        }
+        received += (size_t) r;
+    }
+
+    err = effect_gif_validate(buf, received, &msg);
+    if (err == ESP_OK)
+        err = storage_gif_save(name, buf, received);
+    free(buf);
+
+    if (err != ESP_OK)
+    {
+        if (!msg)
+            msg = err == ESP_ERR_NO_MEM ? "No space left for another GIF"
+                    : "Failed to save the GIF";
+        return respond_api(req, err, msg);
+    }
+
+    effect_gif_reload_list();
+    refresh_active_gif(gif_index_of_current_effect());
+
+    ESP_LOGI(TAG, "GIF '%s' uploaded (%u bytes)", name, (unsigned) received);
+    return respond_api(req, ESP_OK, NULL);
+}
+
+static const httpd_uri_t route_post_gif = {
+    .uri = "/api/gifs",
+    .method = HTTP_POST,
+    .handler = post_gif
+};
+
+static esp_err_t get_gif_file(httpd_req_t *req)
+{
+    char name[GIF_MAX_NAME_LEN + 1] = {0};
+    char query[96];
+    if (httpd_req_get_url_query_str(req, query, sizeof(query)) != ESP_OK
+        || httpd_query_key_value(query, "name", name, sizeof(name)) != ESP_OK)
+        return respond_api(req, ESP_ERR_INVALID_ARG, "Query parameter `name` is required");
+
+    if (!storage_gif_valid_name(name))
+        return respond_api(req, ESP_ERR_INVALID_ARG, "Invalid GIF name");
+
+    uint8_t *data = NULL;
+    size_t size = 0;
+    esp_err_t err = storage_gif_read(name, &data, &size);
+    if (err != ESP_OK)
+        return respond_api(req, err, "GIF not found");
+
+    httpd_resp_set_type(req, "image/gif");
+    char disp[64];
+    snprintf(disp, sizeof(disp), "inline; filename=\"%s\"", name);
+    httpd_resp_set_hdr(req, "Content-Disposition", disp);
+
+    err = ESP_OK;
+    size_t sent = 0;
+    while (sent < size)
+    {
+        size_t chunk = MIN(size - sent, (size_t) 4096);
+        esp_err_t r = httpd_resp_send_chunk(req, (const char *) data + sent, chunk);
+        if (r != ESP_OK)
+        {
+            err = r;
+            break;
+        }
+        sent += chunk;
+    }
+    if (err == ESP_OK)
+        err = httpd_resp_send_chunk(req, NULL, 0);
+
+    free(data);
+    return err;
+}
+
+static const httpd_uri_t route_get_gif_file = {
+    .uri = "/api/gifs/file",
+    .method = HTTP_GET,
+    .handler = get_gif_file
+};
+
+static esp_err_t post_gif_delete(httpd_req_t *req)
+{
+    const char *msg = NULL;
+    cJSON *json = NULL;
+
+    esp_err_t err = parse_post_json(req, &msg, &json);
+    if (err != ESP_OK)
+        goto exit;
+
+    cJSON *name_item = cJSON_GetObjectItem(json, "name");
+    if (!cJSON_IsString(name_item))
+    {
+        err = ESP_ERR_INVALID_ARG;
+        msg = "Field `name` not found or invalid";
+        goto exit;
+    }
+
+    err = storage_gif_delete(cJSON_GetStringValue(name_item));
+    if (err != ESP_OK)
+    {
+        msg = err == ESP_ERR_NOT_FOUND ? "GIF not found" : "Failed to delete the GIF";
+        goto exit;
+    }
+
+    effect_gif_reload_list();
+    refresh_active_gif(gif_index_of_current_effect());
+
+exit:
+    if (json) cJSON_Delete(json);
+    return respond_api(req, err, msg);
+}
+
+static const httpd_uri_t route_post_gif_delete = {
+    .uri = "/api/gifs/delete",
+    .method = HTTP_POST,
+    .handler = post_gif_delete
+};
+
+////////////////////////////////////////////////////////////////////////////////
+
 static esp_err_t get_lamp_effect(httpd_req_t *req)
 {
     cJSON *res = cJSON_CreateObject();
@@ -859,6 +1083,10 @@ esp_err_t api_init(httpd_handle_t server)
     CHECK(httpd_register_uri_handler(server, &route_post_lamp_state));
     CHECK(httpd_register_uri_handler(server, &route_get_lamp_effect));
     CHECK(httpd_register_uri_handler(server, &route_post_lamp_effect));
+    CHECK(httpd_register_uri_handler(server, &route_get_gifs));
+    CHECK(httpd_register_uri_handler(server, &route_post_gif));
+    CHECK(httpd_register_uri_handler(server, &route_get_gif_file));
+    CHECK(httpd_register_uri_handler(server, &route_post_gif_delete));
 
     return ESP_OK;
 }
