@@ -2,6 +2,7 @@
 #include <cJSON.h>
 #include <lwip/ip_addr.h>
 #include <esp_ota_ops.h>
+#include <esp_timer.h>
 #include "settings.h"
 #include "storage.h"
 #include "effect.h"
@@ -9,6 +10,9 @@
 #include "surface.h"
 
 #define GIF_UPLOAD_CHUNK 4096
+
+// How long to wait for the rest of a POST body that has already started to arrive
+#define MAX_POST_READ_TIMEOUT_US (5 * 1000 * 1000)
 
 static esp_err_t respond_json(httpd_req_t *req, cJSON *resp)
 {
@@ -140,12 +144,33 @@ static esp_err_t parse_post_json(httpd_req_t *req, const char **msg, cJSON **jso
         goto exit;
     }
 
-    int res = httpd_req_recv(req, buf, req->content_len);
-    if (res != req->content_len)
+    // The body may arrive in several pieces: httpd_req_recv() returns only what
+    // is already in the socket, so keep reading until content_len is collected.
+    size_t received = 0;
+    const int64_t deadline = esp_timer_get_time() + MAX_POST_READ_TIMEOUT_US;
+
+    while (received < (size_t) req->content_len)
     {
-        err = ESP_FAIL;
-        *msg = res ? "Socket error" : "Connection closed by peer";
-        goto exit;
+        int res = httpd_req_recv(req, buf + received, (size_t) req->content_len - received);
+        if (res == HTTPD_SOCK_ERR_TIMEOUT)
+        {
+            if (esp_timer_get_time() > deadline)
+            {
+                err = ESP_FAIL;
+                *msg = "Timed out reading the request body";
+                goto exit;
+            }
+            continue;
+        }
+
+        if (res <= 0)
+        {
+            err = ESP_FAIL;
+            *msg = res ? "Socket error" : "Connection closed by peer";
+            goto exit;
+        }
+
+        received += (size_t) res;
     }
     buf[req->content_len] = 0;
 
