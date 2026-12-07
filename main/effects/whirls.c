@@ -32,7 +32,7 @@ static whirl_t whirls[MAX_WHIRLS] = { 0 };
 
 static void reset_whirl(framebuffer_t *fb, size_t i)
 {
-    whirls[i].x = random8_to(fb->width);
+    whirls[i].x = random16_to(fb->width);
     whirls[i].y = 0.0f;
 }
 

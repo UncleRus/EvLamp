@@ -31,8 +31,8 @@ static rgb_t bee_color;
 
 static void change_flower(framebuffer_t *fb, uint8_t bee)
 {
-    bees[bee].flower_x = random8_to(fb->width);
-    bees[bee].flower_y = random8_to(fb->height);
+    bees[bee].flower_x = random16_to(fb->width);
+    bees[bee].flower_y = random16_to(fb->height);
     bees[bee].flower_hue = random8();
 }
 
@@ -41,8 +41,8 @@ esp_err_t effect_crazybees_prepare(framebuffer_t *fb)
     for (uint8_t i = 0; i < PARAM_VAL(crazybees, P_NUM_BEES); i++)
     {
         // set bee
-        bees[i].x = random8_to(fb->width);
-        bees[i].y = random8_to(fb->height);
+        bees[i].x = random16_to(fb->width);
+        bees[i].y = random16_to(fb->height);
         // set flower
         change_flower(fb, i);
     }
