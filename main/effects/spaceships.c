@@ -84,11 +84,10 @@ esp_err_t effect_spaceships_run(framebuffer_t *fb)
     if (t - last_change >= PARAM_VAL(spaceships, P_DIRECTION_TIME))
     {
         last_change = t;
-        // -1, 0 or +1: with zero the spaceship keeps its current course
-        int step = (int) random8_to(3) - 1;
-        if (step > 0)
+        // turn one step clockwise or counter-clockwise, wrapping around
+        if (random8_to(2))
             dir = (direction_t)((dir + 1) % DIR_MAX);
-        else if (step < 0)
+        else
             dir = dir > DIR_UP ? (direction_t)(dir - 1) : (direction_t)(DIR_MAX - 1);
     }
 
