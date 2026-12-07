@@ -7,7 +7,7 @@
 #define GIF_STORAGE_DIR     STORAGE_MOUNT_POINT "/gifs"
 #define GIF_SEED_MARKER     GIF_STORAGE_DIR "/.seeded"
 #define GIF_MAX_FILES       16
-#define GIF_MAX_FILE_SIZE   (128 * 1024)
+#define GIF_MAX_FILE_SIZE   (64 * 1024)
 #define GIF_MAX_NAME_LEN    32
 #define GIF_MAX_DIM         128
 

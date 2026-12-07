@@ -850,11 +850,11 @@ static esp_err_t post_gif(httpd_req_t *req)
         return respond_api(req, ESP_ERR_INVALID_ARG, "Empty request body");
 
     if ((size_t) req->content_len > GIF_MAX_FILE_SIZE)
-        return respond_api(req, ESP_ERR_INVALID_SIZE, "GIF is larger than 128 KiB");
+        return respond_api(req, ESP_ERR_INVALID_SIZE, "GIF is larger than 64 KiB");
 
     uint8_t *buf = malloc((size_t) req->content_len);
     if (!buf)
-        return respond_api(req, ESP_ERR_NO_MEM, "Out of memory");
+        return respond_api(req, ESP_ERR_NO_MEM, "Not enough memory for the GIF, try a smaller file");
 
     size_t received = 0;
     while (received < (size_t) req->content_len)

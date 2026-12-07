@@ -166,7 +166,11 @@ esp_err_t effect_gif_validate(const uint8_t *data, size_t size, const char **err
     {
         nsgif_destroy(tmp);
         if (err_msg)
-            *err_msg = "Corrupted or unsupported GIF";
+        {
+            static char scan_err[80];
+            snprintf(scan_err, sizeof(scan_err), "Corrupted or unsupported GIF (%s)", nsgif_strerror(res));
+            *err_msg = scan_err;
+        }
         return ESP_ERR_INVALID_ARG;
     }
 
