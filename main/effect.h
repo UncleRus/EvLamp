@@ -48,6 +48,9 @@ typedef struct
     size_t params_count;
 } effect_descriptor_t;
 
+// Upper bound of parameters of a single effect, used to keep value arrays on the stack
+#define EFFECT_PARAMS_MAX 8
+
 ////////////////////////////////////////////////////////////////////////////////
 
 extern const effect_descriptor_t effects[];
@@ -57,6 +60,10 @@ extern const size_t effects_count;
 esp_err_t effects_reset();
 
 esp_err_t effect_param_set(size_t effect, size_t param, uint8_t value);
+
+// Applies a complete parameter set at once: validates everything first, stores the
+// changed values in one NVS transaction and restarts the effect only once.
+esp_err_t effect_params_set(size_t effect, const uint8_t *values, size_t count);
 
 esp_err_t effects_init();
 

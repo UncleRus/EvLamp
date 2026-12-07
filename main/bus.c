@@ -15,7 +15,7 @@ esp_err_t bus_init()
     return ESP_OK;
 }
 
-esp_err_t bus_send_event(event_type_t type, void *data, size_t size)
+esp_err_t bus_post_event_timeout(event_type_t type, void *data, size_t size, TickType_t timeout)
 {
     if (size > BUS_EVENT_DATA_SIZE)
     {
@@ -28,13 +28,27 @@ esp_err_t bus_send_event(event_type_t type, void *data, size_t size)
     if (data && size)
         memcpy(e.data, data, size);
 
-    if (xQueueSend(bus, &e, pdMS_TO_TICKS(BUS_TIMEOUT_MS)) != pdPASS)
+    if (xQueueSend(bus, &e, timeout) != pdPASS)
     {
-        ESP_LOGE(TAG, "Timeout while sending event with type %d", type);
+        if (timeout)
+            ESP_LOGE(TAG, "Timeout while sending event with type %d", type);
+        else
+            ESP_LOGW(TAG, "Event queue is full, event with type %d dropped", type);
+
         return ESP_ERR_TIMEOUT;
     }
 
     return ESP_OK;
+}
+
+esp_err_t bus_send_event(event_type_t type, void *data, size_t size)
+{
+    return bus_post_event_timeout(type, data, size, pdMS_TO_TICKS(BUS_TIMEOUT_MS));
+}
+
+esp_err_t bus_post_event(event_type_t type, void *data, size_t size)
+{
+    return bus_post_event_timeout(type, data, size, 0);
 }
 
 esp_err_t bus_receive_event(event_t *e, size_t timeout_ms)

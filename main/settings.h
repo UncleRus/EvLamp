@@ -4,11 +4,11 @@
 #include "common.h"
 
 typedef enum {
-    MATRIX_ROTATION_0 = 0,
-    MATRIX_ROTATION_90,
-    MATRIX_ROTATION_180,
-    MATRIX_ROTATION_270
-} matrix_rotation_t;
+    SURFACE_ROTATION_0 = 0,
+    SURFACE_ROTATION_90,
+    SURFACE_ROTATION_180,
+    SURFACE_ROTATION_270
+} surface_rotation_t;
 
 typedef struct
 {
@@ -27,10 +27,10 @@ typedef struct
     struct {
         uint8_t block_width;
         uint8_t block_height;
-        uint8_t h_blocks;
-        uint8_t v_blocks;
+        uint8_t horizontal_blocks_count;
+        uint8_t vertical_blocks_count;
         uint8_t type;
-        uint8_t rotation;
+        uint8_t surface_rotation;
         uint32_t current_limit;
     } leds;
 } system_settings_t;

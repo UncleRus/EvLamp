@@ -1,14 +1,15 @@
 #include "surface.h"
 #include <framebuffer.h>
 #include <led_strip.h>
+#include <driver/gpio.h>
 #include <soc/soc.h>
 #include <soc/soc_caps.h>
 #include "settings.h"
 #include "effect.h"
 
 #define FRAME_TICKS (pdMS_TO_TICKS(1000 / vol_settings.fps))
-#define BIT_READY   BIT(0)
-#define BIT_PLAYING BIT(1)
+#define BIT_READY     BIT(0)
+#define BIT_PLAYING   BIT(1)
 
 static const int rmt_gpio[MAX_SURFACE_BLOCKS] = {
     CONFIG_EL_MATRIX_GPIO_0,
@@ -21,16 +22,14 @@ static const int rmt_gpio[MAX_SURFACE_BLOCKS] = {
     CONFIG_EL_MATRIX_GPIO_7,
 };
 
-typedef struct {
-    size_t x, y;
-    size_t width, height;
-    led_strip_handle_t strip;
-} surface_block_t;
-
-static surface_block_t blocks[MAX_SURFACE_BLOCKS];
-static size_t num_blocks, num_leds, fb_width, fb_height;
+static led_strip_handle_t block_strips[MAX_SURFACE_BLOCKS];
+static size_t block_width, block_height, block_leds;
+static uint8_t horizontal_blocks_count, vertical_blocks_count, led_type;
+static size_t num_blocks, num_leds, fb_width, fb_height, matrix_width, matrix_height;
+static surface_rotation_t surface_rotation;
 static framebuffer_t framebuffer;
 static EventGroupHandle_t state;
+static SemaphoreHandle_t frame_lock;
 static uint8_t strip_brightness = 255;
 
 static inline rgb_t get_fb_pixel(framebuffer_t *fb, size_t x, size_t y)
@@ -38,29 +37,87 @@ static inline rgb_t get_fb_pixel(framebuffer_t *fb, size_t x, size_t y)
     return fb->data[FB_OFFSET(fb, x, y)];
 }
 
-static inline size_t get_block_by_pos(size_t x, size_t y)
-{
-    return y * sys_settings.leds.h_blocks + x;
-}
-
 static inline esp_err_t set_strip_pixel(framebuffer_t *fb, size_t x, size_t y, rgb_t c)
 {
-    // TODO: support rotation
-    size_t b = y / sys_settings.leds.block_height * sys_settings.leds.h_blocks + x / sys_settings.leds.block_width;
+    if (x >= fb->width || y >= fb->height)
+        return ESP_ERR_INVALID_ARG;
 
-    size_t bx = x % sys_settings.leds.block_width;
-    size_t by = y % sys_settings.leds.block_height;
-    size_t strip_idx = by * sys_settings.leds.block_width + (by % 2 ? sys_settings.leds.block_width - bx - 1 : bx);
+    // Rotate the whole surface clockwise. The framebuffer dimensions are
+    // swapped for 90 and 270 degrees, so the rotated view is rendered in full.
+    size_t px = x, py = y;
 
-    return led_strip_set_pixel(blocks[b].strip, strip_idx, c.r, c.g, c.b);
+    switch (surface_rotation)
+    {
+        case SURFACE_ROTATION_90:
+            px = y;
+            py = fb_width - 1 - x;
+            break;
+        case SURFACE_ROTATION_180:
+            px = fb_width - 1 - x;
+            py = fb_height - 1 - y;
+            break;
+        case SURFACE_ROTATION_270:
+            px = fb_height - 1 - y;
+            py = x;
+            break;
+        default:
+            break;
+    }
+
+    if (px >= matrix_width || py >= matrix_height)
+        return ESP_ERR_INVALID_ARG;
+
+    size_t b = py / block_height * horizontal_blocks_count + px / block_width;
+    if (b >= num_blocks || !block_strips[b])
+        return ESP_ERR_INVALID_ARG;
+
+    size_t bx = px % block_width;
+    size_t by = py % block_height;
+    size_t strip_idx = by * block_width + (by % 2 ? block_width - bx - 1 : bx);
+
+    return led_strip_set_pixel(block_strips[b], strip_idx, c.r, c.g, c.b);
 }
 
 static inline esp_err_t flush_strips()
 {
-    for (size_t i = 0; i < num_blocks; i++)
-        CHECK(led_strip_refresh(blocks[i].strip));
+    // Start transmission on all channels first, then wait for the last one:
+    // the strips are refreshed in parallel instead of one after another.
+    // Blocks whose GPIO is not available on the target have no strip at all and
+    // are skipped.
+    size_t started[MAX_SURFACE_BLOCKS];
+    size_t started_count = 0;
+    esp_err_t res = ESP_OK;
 
-    return ESP_OK;
+    for (size_t i = 0; i < num_blocks; i++)
+    {
+        if (!block_strips[i])
+            continue;
+
+        esp_err_t err = led_strip_refresh_async(block_strips[i]);
+        if (err != ESP_OK)
+        {
+            ESP_LOGE(TAG, "Could not start refresh of block %d: %s", (int)i, esp_err_to_name(err));
+            if (res == ESP_OK)
+                res = err;
+            continue;
+        }
+        started[started_count++] = i;
+    }
+
+    for (size_t k = 0; k < started_count; k++)
+    {
+        size_t i = started[k];
+
+        esp_err_t err = led_strip_refresh_async_done(block_strips[i]);
+        if (err != ESP_OK)
+        {
+            ESP_LOGE(TAG, "Could not finish refresh of block %d: %s", (int)i, esp_err_to_name(err));
+            if (res == ESP_OK)
+                res = err;
+        }
+    }
+
+    return res;
 }
 
 // frame renderer, framebuffer -> LED strip
@@ -76,7 +133,7 @@ static esp_err_t render_frame(framebuffer_t *fb, void *arg)
     return flush_strips();
 }
 
-static esp_err_t strip_init(surface_block_t *block, size_t index, size_t length, uint8_t type)
+static esp_err_t strip_init(led_strip_handle_t *strip, size_t index, size_t length, uint8_t type)
 {
     led_strip_config_t config = {
         .strip_gpio_num = rmt_gpio[index],
@@ -127,17 +184,24 @@ static esp_err_t strip_init(surface_block_t *block, size_t index, size_t length,
         .mem_block_symbols = SOC_RMT_MEM_WORDS_PER_CHANNEL,
     };
 
-    return led_strip_new_rmt_device(&config, &rmt_config, &block->strip);
+    return led_strip_new_rmt_device(&config, &rmt_config, strip);
 }
 
 static void surface_task(void *arg)
 {
     for (size_t i = 0; i < num_blocks; i++)
     {
-        ESP_LOGI(TAG, "Block %i LED strip config: %dx%d, GPIO = %d, type = %d", i,
-            blocks[i].width, blocks[i].height, rmt_gpio[i], sys_settings.leds.type);
-        ESP_ERROR_CHECK(strip_init(&blocks[i], i,
-            blocks[i].width * blocks[i].height, sys_settings.leds.type));
+        if (!GPIO_IS_VALID_OUTPUT_GPIO(rmt_gpio[i]))
+        {
+            ESP_LOGE(TAG, "GPIO %d of block %d is not available on this target, block disabled",
+                rmt_gpio[i], (int)i);
+            continue;
+        }
+
+        ESP_LOGI(TAG, "Block %d LED strip config: %dx%d, GPIO = %d, type = %d", (int)i,
+            (int)block_width, (int)block_height, rmt_gpio[i], led_type);
+        ESP_ERROR_CHECK(strip_init(&block_strips[i], i,
+            block_width * block_height, led_type));
     }
 
     // init framebuffer
@@ -155,6 +219,16 @@ static void surface_task(void *arg)
 
         TickType_t last_wake_time = xTaskGetTickCount();
 
+        // the frame lock excludes the pause from a frame in progress
+        xSemaphoreTake(frame_lock, portMAX_DELAY);
+
+        // the pause could arrive between the wait above and this point
+        if (!surface_is_playing())
+        {
+            xSemaphoreGive(frame_lock);
+            continue;
+        }
+
         esp_err_t res = effects[vol_settings.effect].run(&framebuffer);
         if (res == ESP_OK)
         {
@@ -163,6 +237,8 @@ static void surface_task(void *arg)
                 ESP_LOGW(TAG, "Frame rendering error %d (%s)", res, esp_err_to_name(res));
         } else
             ESP_LOGW(TAG, "Effect run error %d (%s)", res, esp_err_to_name(res));
+
+        xSemaphoreGive(frame_lock);
 
         vTaskDelayUntil(&last_wake_time, FRAME_TICKS);
     }
@@ -178,42 +254,74 @@ esp_err_t surface_init()
         ESP_LOGE(TAG, "Could not create surface event group");
         return ESP_ERR_NO_MEM;
     }
-    num_blocks = sys_settings.leds.v_blocks * sys_settings.leds.h_blocks;
-    if (num_blocks > MAX_SURFACE_BLOCKS)
+
+    frame_lock = xSemaphoreCreateMutex();
+    if (!frame_lock)
     {
-        ESP_LOGE(TAG, "Too much blocks (%d), max %d", num_blocks, MAX_SURFACE_BLOCKS);
-        return ESP_FAIL;
+        ESP_LOGE(TAG, "Could not create frame lock");
+        return ESP_ERR_NO_MEM;
+    }
+    block_width = sys_settings.leds.block_width;
+    block_height = sys_settings.leds.block_height;
+    horizontal_blocks_count = sys_settings.leds.horizontal_blocks_count;
+    vertical_blocks_count = sys_settings.leds.vertical_blocks_count;
+    led_type = sys_settings.leds.type;
+    surface_rotation = sys_settings.leds.surface_rotation;
+
+    if (block_width < MIN_BLOCK_SIZE || block_width > MAX_BLOCK_SIZE ||
+            block_height < MIN_BLOCK_SIZE || block_height > MAX_BLOCK_SIZE ||
+            !horizontal_blocks_count || !vertical_blocks_count ||
+            horizontal_blocks_count * vertical_blocks_count > MAX_SURFACE_BLOCKS ||
+            block_width * block_height > MAX_BLOCK_LEDS ||
+            led_type >= LED_TYPE_MAX ||
+            surface_rotation > SURFACE_ROTATION_270)
+    {
+        ESP_LOGW(TAG, "Invalid LED configuration, using defaults");
+        block_width = CONFIG_EL_MATRIX_WIDTH;
+        block_height = CONFIG_EL_MATRIX_HEIGHT;
+        horizontal_blocks_count = CONFIG_EL_MATRIX_HORIZONTAL_BLOCKS;
+        vertical_blocks_count = CONFIG_EL_MATRIX_VERTICAL_BLOCKS;
+        led_type = DEFAULT_LED_TYPE;
+        surface_rotation = DEFAULT_SURFACE_ROTATION;
     }
 
-    size_t strip_len = sys_settings.leds.block_width * sys_settings.leds.block_height;
+    num_blocks = vertical_blocks_count * horizontal_blocks_count;
+    block_leds = block_width * block_height;
+    if (!block_leds || block_leds > MAX_BLOCK_LEDS || num_blocks > MAX_SURFACE_BLOCKS)
+    {
+        ESP_LOGE(TAG, "Unsupported LED configuration: %dx%d LEDs per block, %dx%d blocks",
+            (int)block_width, (int)block_height, horizontal_blocks_count, vertical_blocks_count);
+        return ESP_ERR_INVALID_STATE;
+    }
 
-    int max_brightness = (int)(((float)sys_settings.leds.current_limit / (float)(strip_len * num_blocks)) / (float)CONFIG_EL_SINGLE_LED_CURRENT_MA * 256.0f);
-    strip_brightness = max_brightness > 255 ? 255 : max_brightness;
+    float max_brightness = ((float)sys_settings.leds.current_limit / (float)(block_leds * num_blocks)) /
+        (float)CONFIG_EL_SINGLE_LED_CURRENT_MA * 256.0f;
+    if (max_brightness > 255.0f)
+        max_brightness = 255.0f;
+    strip_brightness = max_brightness < 1.0f ? 1 : (uint8_t)max_brightness;
     ESP_LOGI(TAG, "Maximal LED brightness: %d", strip_brightness);
 
-//    if (sys_settings.leds.rotation == MATRIX_ROTATION_90 || sys_settings.leds.rotation == MATRIX_ROTATION_270)
-//    {
-//        fb_width = sys_settings.leds.v_blocks * sys_settings.leds.block_height;
-//        fb_height = sys_settings.leds.h_blocks * sys_settings.leds.block_width;
-//    }
-    fb_width = sys_settings.leds.h_blocks * sys_settings.leds.block_width;
-    fb_height = sys_settings.leds.v_blocks * sys_settings.leds.block_height;
-    num_leds = fb_width * fb_height;
-    ESP_LOGI(TAG, "Surface configuration: %dx%d (%d) LEDs, %dx%d (%d) blocks, rotation: %d",
-        fb_width, fb_height, num_leds,
-        sys_settings.leds.h_blocks, sys_settings.leds.v_blocks, num_blocks, sys_settings.leds.rotation);
+    matrix_width = horizontal_blocks_count * block_width;
+    matrix_height = vertical_blocks_count * block_height;
+    num_leds = matrix_width * matrix_height;
+    if (surface_rotation == SURFACE_ROTATION_90 || surface_rotation == SURFACE_ROTATION_270)
+    {
+        fb_width = matrix_height;
+        fb_height = matrix_width;
+    }
+    else
+    {
+        fb_width = matrix_width;
+        fb_height = matrix_height;
+    }
+    ESP_LOGI(TAG, "Surface configuration: %dx%d (%d) LEDs, %dx%d (%d) blocks, rotation: %d, framebuffer: %dx%d",
+        (int)matrix_width, (int)matrix_height, (int)num_leds,
+        horizontal_blocks_count, vertical_blocks_count, (int)num_blocks,
+        (int)surface_rotation * 90, (int)fb_width, (int)fb_height);
+    ESP_LOGI(TAG, "FPS limit for %d LEDs per block: %d", (int)block_leds, max_fps_for_leds(block_leds));
 
-    // init blocks
-    memset(blocks, 0, sizeof(blocks));
-    for (uint8_t y = 0; y < sys_settings.leds.v_blocks; y++)
-        for (uint8_t x = 0; x < sys_settings.leds.h_blocks; x++)
-        {
-            size_t i = get_block_by_pos(x, y);
-            blocks[i].x = x * sys_settings.leds.block_width;
-            blocks[i].y = y * sys_settings.leds.block_height;
-            blocks[i].width = sys_settings.leds.block_width;
-            blocks[i].height = sys_settings.leds.block_height;
-        }
+    // block strips are initialized by the surface task
+    memset(block_strips, 0, sizeof(block_strips));
 
     xEventGroupClearBits(state, BIT_READY);
 
@@ -243,10 +351,16 @@ esp_err_t surface_prepare_effect(size_t effect)
         return ESP_OK;
 
     CHECK(surface_pause());
-    CHECK(effects[effect].prepare(&framebuffer));
+
+    esp_err_t res = effects[effect].prepare(&framebuffer);
+    if (res != ESP_OK)
+        ESP_LOGE(TAG, "Could not prepare effect '%s' (%d): %s",
+                effects[effect].name, (int)effect, esp_err_to_name(res));
+
+    // the animation must not stay paused if the effect failed to prepare
     CHECK(surface_play());
 
-    return ESP_OK;
+    return res;
 }
 
 esp_err_t surface_pause()
@@ -255,7 +369,18 @@ esp_err_t surface_pause()
         return ESP_OK;
 
     xEventGroupClearBits(state, BIT_PLAYING);
-    vTaskDelay(FRAME_TICKS + 1);
+
+    // wait for the frame in progress to finish instead of guessing its duration,
+    // the render task holds the frame lock while it draws and displays a frame
+    if (xSemaphoreTake(frame_lock, FRAME_TICKS + pdMS_TO_TICKS(1000)) != pdTRUE)
+    {
+        ESP_LOGW(TAG, "Could not pause animation: a frame is still being rendered");
+        xEventGroupSetBits(state, BIT_PLAYING);
+
+        return ESP_ERR_TIMEOUT;
+    }
+
+    xSemaphoreGive(frame_lock);
 
     ESP_LOGI(TAG, "Animation paused");
 
@@ -292,14 +417,32 @@ esp_err_t surface_set_effect(size_t num)
 {
     CHECK_ARG(num < effects_count);
 
-    CHECK(surface_stop());
+    esp_err_t res = surface_stop();
+    if (res != ESP_OK)
+    {
+        ESP_LOGE(TAG, "Could not stop animation before switching effect: %s", esp_err_to_name(res));
+        // surface_stop() clears the playing bit first, so never leave it cleared
+        CHECK(surface_play());
+
+        return res;
+    }
 
     vol_settings.effect = num;
     if (vol_settings_save() != ESP_OK)
         ESP_LOGW(TAG, "Could not save volatile settings");
 
     if (effects[num].prepare)
-        CHECK(effects[num].prepare(&framebuffer));
+    {
+        res = effects[num].prepare(&framebuffer);
+        if (res != ESP_OK)
+        {
+            ESP_LOGE(TAG, "Could not prepare effect '%s' (%d): %s",
+                    effects[num].name, (int)num, esp_err_to_name(res));
+            CHECK(surface_play());
+
+            return res;
+        }
+    }
 
     CHECK(surface_play());
 
@@ -317,6 +460,9 @@ esp_err_t surface_next_effect()
 
 esp_err_t surface_set_brightness(uint8_t val)
 {
+    // changing a setting must not start the animation, remember the state
+    bool playing = surface_is_playing();
+
     CHECK(surface_pause());
 
     vol_settings.brightness = val;
@@ -325,7 +471,8 @@ esp_err_t surface_set_brightness(uint8_t val)
 
     ESP_LOGI(TAG, "Brightness set to %d", val);
 
-    CHECK(surface_play());
+    if (playing)
+        CHECK(surface_play());
 
     return ESP_OK;
 }
@@ -342,6 +489,17 @@ esp_err_t surface_set_fps(uint8_t val)
 {
     CHECK_ARG(val > 0 && val <= FPS_MAX);
 
+    // changing a setting must not start the animation, remember the state
+    bool playing = surface_is_playing();
+
+    uint8_t limit = max_fps_for_leds(block_leds);
+    if (val > limit)
+    {
+        ESP_LOGW(TAG, "FPS %d is too high for %d LEDs per block, limiting to %d",
+                val, (int)block_leds, limit);
+        val = limit;
+    }
+
     CHECK(surface_pause());
 
     vol_settings.fps = val;
@@ -350,7 +508,13 @@ esp_err_t surface_set_fps(uint8_t val)
 
     ESP_LOGI(TAG, "FPS set to %d", val);
 
-    CHECK(surface_play());
+    if (playing)
+        CHECK(surface_play());
 
     return ESP_OK;
+}
+
+uint8_t surface_fps_limit()
+{
+    return max_fps_for_leds(block_leds);
 }

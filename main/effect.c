@@ -87,40 +87,101 @@ esp_err_t effects_reset()
 {
     // FIXME not effective
     for (size_t e = 0; e < effects_count; e++)
+    {
+        uint8_t values[EFFECT_PARAMS_MAX];
         for (size_t p = 0; p < effects[e].params_count; p++)
-            CHECK_LOGE(effect_param_set(e, p, PARAM(e, p).def),
-                    "Could not set %s.%s to %d", effects[e].name, PARAM(e, p).name, PARAM(e, p).def);
+            values[p] = PARAM(e, p).def;
+
+        CHECK_LOGE(effect_params_set(e, values, effects[e].params_count),
+                "Could not reset parameters of '%s'", effects[e].name);
+    }
 
     ESP_LOGW(TAG, "Effect parameters have been reset to defaults");
 
     return ESP_OK;
 }
 
-esp_err_t effect_param_set(size_t effect, size_t param, uint8_t value)
+esp_err_t effect_params_set(size_t effect, const uint8_t *values, size_t count)
 {
-    CHECK_ARG(effect < effects_count
-            && param < effects[effect].params_count
-            && value >= PARAM(effect, param).min
-            && value <= PARAM(effect, param).max);
+    CHECK_ARG(values && effect < effects_count && count == effects[effect].params_count);
 
-    if (PARAM(effect, param).value == value)
+    // The whole set is checked before anything is stored or the effect is restarted,
+    // so a bad value never leaves the parameters half-applied.
+    for (size_t p = 0; p < count; p++)
+        CHECK_ARG(values[p] >= PARAM(effect, p).min && values[p] <= PARAM(effect, p).max);
+
+    bool changed = false;
+    for (size_t p = 0; p < count; p++)
+        if (PARAM(effect, p).value != values[p])
+        {
+            changed = true;
+            break;
+        }
+
+    if (!changed)
         return ESP_OK;
 
     nvs_handle_t nvs;
     CHECK_LOGE(nvs_open(STORAGE_PARAMS_NAME, NVS_READWRITE, &nvs),
             "Could not open NVS storage '%s'", STORAGE_PARAMS_NAME);
+
     char key[NVS_KEY_NAME_MAX_SIZE];
-    snprintf(key, sizeof(key), NVS_KEY_FMT, effect, param);
-    nvs_set_u8(nvs, key, value);
+    esp_err_t err = ESP_OK;
+
+    for (size_t p = 0; p < count; p++)
+    {
+        if (PARAM(effect, p).value == values[p])
+            continue;
+
+        snprintf(key, sizeof(key), NVS_KEY_FMT, effect, p);
+        err = nvs_set_u8(nvs, key, values[p]);
+        if (err != ESP_OK)
+        {
+            // Put back what has already been stored to keep the set consistent
+            for (size_t q = 0; q < count; q++)
+            {
+                if (PARAM(effect, q).value == values[q])
+                    continue;
+
+                snprintf(key, sizeof(key), NVS_KEY_FMT, effect, q);
+                nvs_set_u8(nvs, key, PARAM(effect, q).value);
+            }
+            break;
+        }
+    }
     nvs_close(nvs);
 
-    ESP_LOGI(TAG, "'%s':'%s' = %d", effects[effect].name, PARAM(effect, param).name, value);
+    if (err != ESP_OK)
+    {
+        ESP_LOGE(TAG, "Could not store parameters of '%s': %s", effects[effect].name, esp_err_to_name(err));
+        return err;
+    }
 
-    PARAM(effect, param).value = value;
+    for (size_t p = 0; p < count; p++)
+    {
+        if (PARAM(effect, p).value == values[p])
+            continue;
+
+        ESP_LOGI(TAG, "'%s':'%s' = %d", effects[effect].name, PARAM(effect, p).name, values[p]);
+        PARAM(effect, p).value = values[p];
+    }
+
     if (effect == vol_settings.effect)
         CHECK_LOGE(surface_prepare_effect(effect), "Could not prepare effect");
 
     return ESP_OK;
+}
+
+esp_err_t effect_param_set(size_t effect, size_t param, uint8_t value)
+{
+    CHECK_ARG(effect < effects_count && param < effects[effect].params_count);
+
+    uint8_t values[EFFECT_PARAMS_MAX];
+    for (size_t p = 0; p < effects[effect].params_count; p++)
+        values[p] = PARAM(effect, p).value;
+    values[param] = value;
+
+    return effect_params_set(effect, values, effects[effect].params_count);
 }
 
 static esp_err_t effect_params_load()

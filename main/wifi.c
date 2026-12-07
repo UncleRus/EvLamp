@@ -75,7 +75,8 @@ static void wifi_handler(void *arg, esp_event_base_t event_base, int32_t event_i
             ESP_LOGI(TAG, "WiFi started in access point mode");
             set_ip_info();
             log_ip_info();
-            bus_send_event(EVENT_NETWORK_UP, NULL, 0);
+            if (bus_send_event(EVENT_NETWORK_UP, NULL, 0) != ESP_OK)
+                ESP_LOGW(TAG, "Could not queue network up event");
             break;
         case WIFI_EVENT_STA_START:
             ESP_LOGI(TAG, "WiFi started in station mode, connecting...");
@@ -88,7 +89,8 @@ static void wifi_handler(void *arg, esp_event_base_t event_base, int32_t event_i
             break;
         case WIFI_EVENT_STA_DISCONNECTED:
             ESP_LOGI(TAG, "WiFi disconnected, reconnecting...");
-            bus_send_event(EVENT_NETWORK_DOWN, NULL, 0);
+            if (bus_send_event(EVENT_NETWORK_DOWN, NULL, 0) != ESP_OK)
+                ESP_LOGW(TAG, "Could not queue network down event");
             if ( (res = esp_wifi_connect()) != ESP_OK )
                 ESP_LOGE(TAG, "WiFi error %d [%s]", res, esp_err_to_name(res));
             break;
@@ -105,11 +107,13 @@ static void ip_handler(void *arg, esp_event_base_t event_base, int32_t event_id,
         case IP_EVENT_STA_GOT_IP:
             ESP_LOGI(TAG, "WiFi got IP address");
             log_ip_info();
-            bus_send_event(EVENT_NETWORK_UP, NULL, 0);
+            if (bus_send_event(EVENT_NETWORK_UP, NULL, 0) != ESP_OK)
+                ESP_LOGW(TAG, "Could not queue network up event");
             break;
         case IP_EVENT_STA_LOST_IP:
             ESP_LOGI(TAG, "WiFi lost IP address, reconnecting");
-            bus_send_event(EVENT_NETWORK_DOWN, NULL, 0);
+            if (bus_send_event(EVENT_NETWORK_DOWN, NULL, 0) != ESP_OK)
+                ESP_LOGW(TAG, "Could not queue network down event");
             if ( (res = esp_wifi_connect()) != ESP_OK )
                 ESP_LOGE(TAG, "WiFi error %d [%s]", res, esp_err_to_name(res));
             break;
@@ -136,7 +140,12 @@ static esp_err_t init_ap()
     wifi_cfg.ap.ssid_len = strlen((const char *)sys_settings.wifi.ap.ssid);
     memcpy(wifi_cfg.ap.password, sys_settings.wifi.ap.password, sizeof(wifi_cfg.ap.password));
     wifi_cfg.ap.max_connection = sys_settings.wifi.ap.max_connection;
-    wifi_cfg.ap.authmode = sys_settings.wifi.ap.authmode;
+    // The auth mode is derived from the password, it is not stored separately:
+    // the user may set a password that WPA2 cannot use, in which case the
+    // access point stays open and the password is ignored.
+    wifi_cfg.ap.authmode = strlen((const char *) wifi_cfg.ap.password)
+        ? WIFI_AUTH_WPA2_PSK
+        : WIFI_AUTH_OPEN;
     wifi_cfg.ap.channel = sys_settings.wifi.ap.channel;
 
     ESP_LOGI(TAG, "WiFi access point settings:");
@@ -147,7 +156,18 @@ static esp_err_t init_ap()
     ESP_LOGI(TAG, "--------------------------------------------------");
 
     CHECK(esp_wifi_set_mode(WIFI_MODE_AP));
-    CHECK(esp_wifi_set_config(WIFI_IF_AP, &wifi_cfg));
+
+    esp_err_t res = esp_wifi_set_config(WIFI_IF_AP, &wifi_cfg);
+    if (res == ESP_ERR_WIFI_PASSWORD)
+    {
+        // WPA2 needs 8..63 characters, anything else cannot be used
+        ESP_LOGE(TAG, "Password does not fit WPA2, starting an open network");
+        memset(wifi_cfg.ap.password, 0, sizeof(wifi_cfg.ap.password));
+        wifi_cfg.ap.authmode = WIFI_AUTH_OPEN;
+        res = esp_wifi_set_config(WIFI_IF_AP, &wifi_cfg);
+    }
+    CHECK(res);
+
     CHECK(esp_wifi_start());
 
     return ESP_OK;
@@ -170,7 +190,11 @@ static esp_err_t init_sta()
     wifi_config_t wifi_cfg = { 0 };
     memcpy(wifi_cfg.sta.ssid, sys_settings.wifi.sta.ssid, sizeof(wifi_cfg.sta.ssid));
     memcpy(wifi_cfg.sta.password, sys_settings.wifi.sta.password, sizeof(wifi_cfg.sta.password));
-    wifi_cfg.sta.threshold.authmode = sys_settings.wifi.sta.threshold.authmode;
+    // Same as for the access point: the threshold follows the password instead
+    // of a separately stored value.
+    wifi_cfg.sta.threshold.authmode = strlen((const char *) wifi_cfg.sta.password)
+        ? WIFI_AUTH_WPA2_PSK
+        : WIFI_AUTH_OPEN;
 
     ESP_LOGI(TAG, "WiFi station settings:");
     ESP_LOGI(TAG, "--------------------------------------------------");
@@ -178,7 +202,16 @@ static esp_err_t init_sta()
     ESP_LOGI(TAG, "--------------------------------------------------");
 
     CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
-    CHECK(esp_wifi_set_config(WIFI_IF_STA, &wifi_cfg));
+
+    esp_err_t res = esp_wifi_set_config(WIFI_IF_STA, &wifi_cfg);
+    if (res == ESP_ERR_WIFI_PASSWORD)
+    {
+        ESP_LOGE(TAG, "Password does not fit WPA2, minimum security level disabled");
+        wifi_cfg.sta.threshold.authmode = WIFI_AUTH_OPEN;
+        res = esp_wifi_set_config(WIFI_IF_STA, &wifi_cfg);
+    }
+    CHECK(res);
+
     CHECK(esp_wifi_start());
 
     return ESP_OK;

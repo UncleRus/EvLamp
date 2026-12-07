@@ -13,7 +13,10 @@ static button_handle_t buttons[INPUT_BTN_MAX] = { 0 };
 
 static void callback(const button_event_t *event, void *ctx)
 {
-    bus_send_event(event_types[event->type], &ctx, sizeof(ctx));
+    // the button library calls this from the esp_timer task, so it must not wait
+    esp_err_t res = bus_post_event(event_types[event->type], &ctx, sizeof(ctx));
+    if (res != ESP_OK)
+        ESP_LOGW(TAG, "Event queue is full, button event %d dropped", event_types[event->type]);
 }
 
 static esp_err_t create_button(size_t id, gpio_num_t gpio, uint8_t pressed_level,
@@ -31,23 +34,37 @@ static esp_err_t create_button(size_t id, gpio_num_t gpio, uint8_t pressed_level
     return button_create(&config, &buttons[id]);
 }
 
+// Buttons are optional: a pin that does not exist on the current target or a
+// pin that is already taken must not abort the boot.
+static void add_button(const char *name, size_t id, gpio_num_t gpio, uint8_t pressed_level,
+        bool pullup, bool autorepeat)
+{
+    if (!GPIO_IS_VALID_GPIO(gpio))
+    {
+        ESP_LOGW(TAG, "GPIO %d is not available on this target, '%s' button disabled",
+            (int)gpio, name);
+        return;
+    }
+
+    esp_err_t res = create_button(id, gpio, pressed_level, pullup, autorepeat);
+    if (res != ESP_OK)
+        ESP_LOGW(TAG, "Could not init '%s' button on GPIO %d: %d (%s)",
+            name, (int)gpio, res, esp_err_to_name(res));
+}
+
 esp_err_t input_init()
 {
-    CHECK_LOGE(create_button(INPUT_BTN_MAIN, CONFIG_EL_BUTTON_MAIN_GPIO,
-            CONFIG_EL_BUTTON_LEVEL, CONFIG_EL_BUTTON_PULLUPDOWN, false),
-            "Failed init 'Main' button");
+    add_button("Main", INPUT_BTN_MAIN, CONFIG_EL_BUTTON_MAIN_GPIO,
+        CONFIG_EL_BUTTON_LEVEL, CONFIG_EL_BUTTON_PULLUPDOWN, false);
 
-    CHECK_LOGE(create_button(INPUT_BTN_RESET, CONFIG_EL_BUTTON_RESET_GPIO,
-            CONFIG_EL_BUTTON_RESET_LEVEL, CONFIG_EL_BUTTON_PULLUPDOWN, false),
-            "Failed init 'Reset' button");
+    add_button("Reset", INPUT_BTN_RESET, CONFIG_EL_BUTTON_RESET_GPIO,
+        CONFIG_EL_BUTTON_RESET_LEVEL, CONFIG_EL_BUTTON_PULLUPDOWN, false);
 
-    CHECK_LOGE(create_button(INPUT_BTN_UP, CONFIG_EL_BUTTON_UP_GPIO,
-            CONFIG_EL_BUTTON_LEVEL, CONFIG_EL_BUTTON_PULLUPDOWN, true),
-            "Failed init 'Up' button");
+    add_button("Up", INPUT_BTN_UP, CONFIG_EL_BUTTON_UP_GPIO,
+        CONFIG_EL_BUTTON_LEVEL, CONFIG_EL_BUTTON_PULLUPDOWN, true);
 
-    CHECK_LOGE(create_button(INPUT_BTN_DOWN, CONFIG_EL_BUTTON_DOWN_GPIO,
-            CONFIG_EL_BUTTON_LEVEL, CONFIG_EL_BUTTON_PULLUPDOWN, true),
-            "Failed init 'Down' button");
+    add_button("Down", INPUT_BTN_DOWN, CONFIG_EL_BUTTON_DOWN_GPIO,
+        CONFIG_EL_BUTTON_LEVEL, CONFIG_EL_BUTTON_PULLUPDOWN, true);
 
     return ESP_OK;
 }

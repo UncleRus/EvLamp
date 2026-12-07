@@ -2,6 +2,11 @@
 
 EvLamp provides a simple API based on HTTP GET and POST requests containing JSON data.
 
+All requests that change the state of the device are POST requests and must be sent with the
+`Content-Type: application/json` header. The server does not send CORS headers and rejects
+requests whose `Origin` header does not match the address of the device, so the API cannot be
+called from a web page hosted on another site.
+
 ---
 
 ## Contents
@@ -76,12 +81,12 @@ EvLamp provides a simple API based on HTTP GET and POST requests containing JSON
     /* Access Point settings, only makes sense in AP mode */
     "ssid": <String, SSID of Access Point>,
     "channel": <Integer, Channel number>,
-    "password": <String, Access Point WPA2 password. If empty, Access point will be in open mode>,
+    "password_set": <Boolean, true if the Access Point is password protected. The password itself is never returned>,
   },
   "sta": {
     /* Station settings, only makes sense in station mode */
     "ssid": <String, Contains the SSID of the network being connected to in station mode>,
-    "password": <String, WPA2 password>,
+    "password_set": <Boolean, true if a password of the network is saved. The password itself is never returned>,
   }
 }
 ```
@@ -101,11 +106,11 @@ EvLamp provides a simple API based on HTTP GET and POST requests containing JSON
   "ap": {
     "ssid": "EvLamp",
     "channel": 6,
-    "password": ""
+    "password_set": false
   },
   "sta": {
     "ssid": "MyHomeWiFi",
-    "password": "SuperSecret"
+    "password_set": true
   }
 }
 ```
@@ -134,12 +139,16 @@ EvLamp provides a simple API based on HTTP GET and POST requests containing JSON
     /* Access Point settings, only makes sense in AP mode */
     "ssid": <String, SSID of Access Point>,
     "channel": <Integer, Channel number>,
-    "password": <String, Access Point WPA2 password. If empty, Access point will be in open mode>,
+    "password": <String, Optional. 8..63 characters - set a new WPA2 password,
+                 empty string - remove the password, the Access Point becomes open,
+                 omitted - keep the saved password>,
   },
   "sta": {
     /* Station settings, only makes sense in station mode */
     "ssid": <String, Contains the SSID of the network being connected to in station mode>,
-    "password": <String, WPA2 password>,
+    "password": <String, Optional. 8..63 characters - set a new password,
+                 empty string - the network is open,
+                 omitted - keep the saved password>,
   }
 }
 ```
@@ -168,15 +177,16 @@ EvLamp provides a simple API based on HTTP GET and POST requests containing JSON
 {
   "block_width": <Integer, single block (LED matrix) width (number of columns), 8..128>,
   "block_height": <Integer, single block (LED matrix) height (number of rows), 8..128>,
-  "h_blocks": <Integer, number of blocks horizontally>,
-  "v_blocks": <Integer, number of blocks vertically>,
+  "horizontal_blocks_count": <Integer, number of blocks horizontally>,
+  "vertical_blocks_count": <Integer, number of blocks vertically>,
   "type": <Integer, Type of LEDs. 0 - WS2812, 1 - SK6812, 2 - APA106, 3 - SM16703>,
+  "surface_rotation": <Integer, Rotation of the whole surface clockwise: 0 - none, 1 - 90°, 2 - 180°, 3 - 270°>,
   "current_limit": <Integer, Approximate limit of current consumed by all LEDs in milliamps.
                    The larger this value, the higher the maximum brightness.>,
 }
 ```
 
-*Note: The total number of blocks (h_blocks * v_blocks) should not be more than 8*
+*Note: The total number of blocks (horizontal_blocks_count * vertical_blocks_count) should not be more than 8*
 
 **Example**
 
@@ -186,9 +196,10 @@ Single 16x16 WS2812B matrix:
 {
   "block_width": 16,
   "block_height": 16,
-  "h_blocks": 1,
-  "v_blocks": 1,
+  "horizontal_blocks_count": 1,
+  "vertical_blocks_count": 1,
   "type": 0,
+  "surface_rotation": 0,
   "current_limit": 5000
 }
 ```
@@ -205,9 +216,10 @@ Single 16x16 WS2812B matrix:
 {
   "block_width": <Integer, single block (LED matrix) width (number of columns), 8..128>,
   "block_height": <Integer, single block (LED matrix) height (number of rows), 8..128>,
-  "h_blocks": <Integer, number of blocks horizontally>,
-  "v_blocks": <Integer, number of blocks vertically>,
+  "horizontal_blocks_count": <Integer, number of blocks horizontally>,
+  "vertical_blocks_count": <Integer, number of blocks vertically>,
   "type": <Integer, Type of LEDs. 0 - WS2812, 1 - SK6812, 2 - APA106, 3 - SM16703>,
+  "surface_rotation": <Integer, Rotation of the whole surface clockwise: 0 - none, 1 - 90°, 2 - 180°, 3 - 270°>,
   "current_limit": <Integer, Approximate limit of current consumed by all LEDs in milliamps.
                    The larger this value, the higher the maximum brightness.>,
 }
@@ -232,7 +244,9 @@ After resetting device must be rebooted.
 
 ### Request
 
-**GET** `/api/settings/reset`
+**POST** `/api/settings/reset`
+
+The request body is ignored, but the `Content-Type: application/json` header is still required:
 
 ### Response
 
@@ -250,7 +264,13 @@ After resetting device must be rebooted.
 
 ### Request
 
-**GET** `/api/reboot`
+**POST** `/api/reboot`
+
+The request body is ignored, but the `Content-Type: application/json` header is still required.
+
+```bash
+curl -X POST -H "Content-Type: application/json" -d '{}' http://192.168.4.1/api/reboot
+```
 
 ### Response
 
@@ -271,7 +291,8 @@ No response, device just reboots.
   "on": <Boolean, true - Lamp is on, false - Lamp is off>,
   "effect": <Integer, Current effect ID, 0-based>,
   "brightness": <Integer, LED matrix brightness, 0..255>,
-  "fps": <Integer, Frames per seconds, 0..120>
+  "fps": <Integer, Frames per seconds, 1..120>,
+  "fps_limit": <Integer, Maximum FPS supported by the current block size>
 }
 ```
 
@@ -290,7 +311,7 @@ With this function you can switch LEDs on and off, change current effect, bright
   "on": <Boolean, true - Lamp is on, false - Lamp is off>,
   "effect": <Integer, Selected effect ID, 0-based>,
   "brightness": <Integer, LED matrix brightness, 0..255>,
-  "fps": <Integer, Frames per seconds, 0..120>
+  "fps": <Integer, Frames per seconds, 1..120, higher values are limited to fps_limit>
 }
 ```
 
@@ -423,7 +444,9 @@ The parameter's index in the effect's parameter list is the parameter ID.
 
 ### Request
 
-**GET** `/api/effects/reset`
+**POST** `/api/effects/reset`
+
+The request body is ignored, but the `Content-Type: application/json` header is still required:
 
 ### Response
 
@@ -454,7 +477,8 @@ The parameter's index in the effect's parameter list is the parameter ID.
       "min": <Integer, Minimal value>,
       "max": <Integer, Maximal value>,
       "default": <Integer, Default value>,
-      "value": <Integer, Current value>
+      "value": <Integer, Current value>,
+      "items": [ <String, Optional, file names for file list parameters> ]
     },
     ...
   ]
@@ -512,6 +536,99 @@ Set Palette = 1 and Scale = 60 for the "Fire" effect.
 {
   "effect": 1,
   "params": [ 1, 60 ]
+}
+```
+
+### Response
+
+```jsonc
+{
+  "result": <Integer, Result code. 0 - no errors>,
+  "name": <String, Name of the result code, "ESP_OK" for result code 0>,
+  "message": <String, Error message if result code != 0>
+}
+```
+
+---
+
+## Get list of GIF files
+
+The GIF effect plays GIF files stored on the device. The device ships with four GIFs in the
+`g00.gif`..`g03.gif` slots, and any of them can be deleted or replaced. Slots are numbered
+`g00.gif`..`g15.gif`; deleting a file frees its slot and the next upload takes the lowest free slot.
+
+### Request
+
+**GET** `/api/gifs`
+
+### Response
+
+```jsonc
+{
+  "gifs": [
+    {
+      "name": <String, File name, e.g. "g00.gif">,
+      "size": <Integer, File size in bytes>
+    },
+    ...
+  ],
+  "max_file_size": <Integer, Maximum accepted GIF size in bytes>,
+  "max_files": <Integer, Number of available slots>
+}
+```
+
+---
+
+## Upload a GIF file
+
+The file is placed into the lowest free slot, its name is assigned by the device.
+
+### Request
+
+**POST** `/api/gifs`
+
+The request body is the raw GIF file, `Content-Type: image/gif` is required. Maximum size is
+64 KiB; the GIF must be a valid image, frames larger than 128x128 pixels are not supported.
+The body is written to the storage partition while it is received, so the upload itself does not
+need memory for the whole file.
+
+```bash
+curl -X POST -H "Content-Type: image/gif" --data-binary @cat.gif http://192.168.4.1/api/gifs
+```
+
+### Response
+
+```jsonc
+{
+  "result": <Integer, Result code. 0 - no errors>,
+  "name": <String, Name of the result code, "ESP_OK" for result code 0>,
+  "message": <String, Error message if result code != 0>
+}
+```
+
+---
+
+## Download a GIF file
+
+### Request
+
+**GET** `/api/gifs/file?name=g00.gif`
+
+### Response
+
+Raw GIF file with `Content-Type: image/gif`.
+
+---
+
+## Delete a GIF file
+
+### Request
+
+**POST** `/api/gifs/delete`
+
+```jsonc
+{
+  "name": <String, File name to delete, e.g. "g00.gif">
 }
 ```
 

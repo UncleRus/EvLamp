@@ -93,12 +93,12 @@ menu "*** EvLamp configuration ***"
 				range 8 128
 				default 16
 
-			config EL_MATRIX_H_BLOCKS
+			config EL_MATRIX_HORIZONTAL_BLOCKS
 				int "Number of blocks (LED matrices) horizontally"
 				range 1 8
 				default 1
 
-			config EL_MATRIX_V_BLOCKS
+			config EL_MATRIX_VERTICAL_BLOCKS
 				int "Number of blocks (LED matrices) vertically"
 				range 1 8
 				default 1
@@ -138,11 +138,13 @@ menu "*** EvLamp configuration ***"
 				config EL_MATRIX_GPIO_6
 					int "GPIO output for block (LED matrix) 6"
 					range 0 39
+					default 21 if IDF_TARGET_ESP32S3
 					default 22
 
 				config EL_MATRIX_GPIO_7
 					int "GPIO output for block (LED matrix) 7"
 					range 0 39
+					default 18 if IDF_TARGET_ESP32S3
 					default 23
 
 			endmenu
@@ -172,20 +174,20 @@ menu "*** EvLamp configuration ***"
 				int "Restrict maximal current consuming by all LEDs, mA"
 				default 5000
 
-			choice EL_MATRIX_ROTATION_C
+			choice EL_SURFACE_ROTATION_C
 				prompt "Surface rotation"
-				default EL_MATRIX_ROTATION_0
+				default EL_SURFACE_ROTATION_0
 
-				config EL_MATRIX_ROTATION_0
+				config EL_SURFACE_ROTATION_0
 					bool "No rotation"
 
-				config EL_MATRIX_ROTATION_90
+				config EL_SURFACE_ROTATION_90
 					bool "90 degrees clockwise"
 
-				config EL_MATRIX_ROTATION_180
+				config EL_SURFACE_ROTATION_180
 					bool "180 degrees"
 
-				config EL_MATRIX_ROTATION_270
+				config EL_SURFACE_ROTATION_270
 					bool "270 degrees clockwise"
 			endchoice
 
@@ -210,16 +212,19 @@ menu "*** EvLamp configuration ***"
 			config EL_BUTTON_MAIN_GPIO
 				int "'Main' button GPIO pin"
 				range 0 39
+				default 12 if IDF_TARGET_ESP32S3
 				default 25
-			
+
 			config EL_BUTTON_UP_GPIO
 				int "'Up' button GPIO pin"
 				range 0 39
+				default 13 if IDF_TARGET_ESP32S3
 				default 26
 
 			config EL_BUTTON_DOWN_GPIO
 				int "'Down' button GPIO pin"
 				range 0 39
+				default 14 if IDF_TARGET_ESP32S3
 				default 27
 
 			config EL_BUTTON_RESET_GPIO

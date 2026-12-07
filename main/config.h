@@ -1,6 +1,9 @@
 #ifndef EVLAMP_CONFIG_H_
 #define EVLAMP_CONFIG_H_
 
+#include <stddef.h>
+#include <stdint.h>
+
 ////////////////////////////////////////////////////////////////////////////////
 /// System
 
@@ -24,6 +27,10 @@ typedef enum {
 ////////////////////////////////////////////////////////////////////////////////
 /// Settings
 
+// The magic doubles as the settings layout version: bump it whenever
+// system_settings_t or volatile_settings_t changes its layout, so that a
+// stored blob of an older layout is discarded instead of being reinterpreted.
+// A mismatch resets the settings to the build defaults (including Wi-Fi ones).
 #define SETTINGS_MAGIC 0xbeef001a
 
 #ifdef CONFIG_EL_WIFI_MODE_AP
@@ -50,20 +57,20 @@ typedef enum {
     #define DEFAULT_LED_TYPE LED_TYPE_WS2812
 #endif
 
-#if CONFIG_EL_MATRIX_ROTATION_90
-    #define DEFAULT_MATRIX_ROTATION MATRIX_ROTATION_90
-#elif CONFIG_EL_MATRIX_ROTATION_180
-    #define DEFAULT_MATRIX_ROTATION MATRIX_ROTATION_180
-#elif CONFIG_EL_MATRIX_ROTATION_270
-    #define DEFAULT_MATRIX_ROTATION MATRIX_ROTATION_270
+#if CONFIG_EL_SURFACE_ROTATION_90
+    #define DEFAULT_SURFACE_ROTATION SURFACE_ROTATION_90
+#elif CONFIG_EL_SURFACE_ROTATION_180
+    #define DEFAULT_SURFACE_ROTATION SURFACE_ROTATION_180
+#elif CONFIG_EL_SURFACE_ROTATION_270
+    #define DEFAULT_SURFACE_ROTATION SURFACE_ROTATION_270
 #else
-    #define DEFAULT_MATRIX_ROTATION MATRIX_ROTATION_0
+    #define DEFAULT_SURFACE_ROTATION SURFACE_ROTATION_0
 #endif
 
 ////////////////////////////////////////////////////////////////////////////////
 /// Bus
 
-#define BUS_QUEUE_LEN 5
+#define BUS_QUEUE_LEN 10
 #define BUS_TIMEOUT_MS 500
 #define BUS_EVENT_DATA_SIZE 64
 
@@ -83,7 +90,19 @@ typedef enum {
 #define MIN_BLOCK_SIZE 8
 #define MAX_BLOCK_SIZE 128
 
-#if CONFIG_EL_MATRIX_H_BLOCKS * CONFIG_EL_MATRIX_V_BLOCKS > MAX_SURFACE_BLOCKS
+// espressif/led_strip transmits a '1' bit in 1.5 us (worst case for WS2812
+// and SK6812), i.e. 36 us per LED, plus a 280 us reset. The limit keeps a 5%
+// margin for effect rendering: 25 FPS at 1024 LEDs, 50 FPS at 512 LEDs.
+#define FPS_LIMIT_NUM 950000
+#define LED_FRAME_WORST_US(leds) ((leds) * 36 + 280)
+
+static inline uint8_t max_fps_for_leds(size_t leds)
+{
+    uint32_t limit = FPS_LIMIT_NUM / LED_FRAME_WORST_US(leds);
+    return limit > FPS_MAX ? FPS_MAX : (uint8_t)limit;
+}
+
+#if CONFIG_EL_MATRIX_HORIZONTAL_BLOCKS * CONFIG_EL_MATRIX_VERTICAL_BLOCKS > MAX_SURFACE_BLOCKS
     #error Too much LED blocks!
 #endif
 
