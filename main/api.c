@@ -3,6 +3,8 @@
 #include <lwip/ip_addr.h>
 #include <esp_ota_ops.h>
 #include <esp_timer.h>
+#include <math.h>
+#include <inttypes.h>
 #include "settings.h"
 #include "storage.h"
 #include "effect.h"
@@ -108,6 +110,36 @@ static esp_err_t check_request(httpd_req_t *req, const char **msg)
     }
 
     return ESP_OK;
+}
+
+// Reads an integer field and checks it against [min, max] before it is narrowed
+// to a C integer type: casting first would turn 257 into 1 and hide the mistake.
+static bool json_uint(cJSON *item, uint32_t min, uint32_t max, uint32_t *out)
+{
+    if (!cJSON_IsNumber(item))
+        return false;
+
+    double value = cJSON_GetNumberValue(item);
+
+    // Rejects NaN as well, because every comparison with NaN is false
+    if (!(value >= (double) min && value <= (double) max))
+        return false;
+
+    if (value != floor(value))
+        return false;
+
+    *out = (uint32_t) value;
+    return true;
+}
+
+static esp_err_t read_uint(cJSON *item, const char *what, uint32_t min, uint32_t max,
+        uint32_t *out, char *err, size_t err_size)
+{
+    if (json_uint(item, min, max, out))
+        return ESP_OK;
+
+    snprintf(err, err_size, "%s must be an integer in %" PRIu32 "..%" PRIu32, what, min, max);
+    return ESP_ERR_INVALID_ARG;
 }
 
 static esp_err_t parse_post_json(httpd_req_t *req, const char **msg, cJSON **json)
@@ -270,6 +302,7 @@ static esp_err_t post_settings_wifi(httpd_req_t *req)
 {
     const char *msg = NULL;
     cJSON *json = NULL;
+    char msg_buf[80];
 
     esp_err_t err = parse_post_json(req, &msg, &json);
     if (err != ESP_OK)
@@ -377,7 +410,14 @@ static esp_err_t post_settings_wifi(httpd_req_t *req)
         goto exit;
     }
 
-    uint8_t mode = (uint8_t)cJSON_GetNumberValue(mode_item);
+    uint32_t mode_value = 0;
+    err = read_uint(mode_item, "Item `mode`", 0, UINT8_MAX, &mode_value, msg_buf, sizeof(msg_buf));
+    if (err != ESP_OK)
+    {
+        msg = msg_buf;
+        goto exit;
+    }
+    uint8_t mode = (uint8_t) mode_value;
     if (mode != WIFI_MODE_AP && mode != WIFI_MODE_STA)
     {
         msg = "Invalid mode value";
@@ -392,13 +432,14 @@ static esp_err_t post_settings_wifi(httpd_req_t *req)
         err = ESP_ERR_INVALID_ARG;
         goto exit;
     }
-    uint8_t ap_channel = (uint8_t)cJSON_GetNumberValue(ap_channel_item);
-    if (ap_channel > 32)
+    uint32_t ap_channel_value = 0;
+    err = read_uint(ap_channel_item, "Item `ap.channel`", 1, 32, &ap_channel_value, msg_buf, sizeof(msg_buf));
+    if (err != ESP_OK)
     {
-        msg = "Invalid ap.channel";
-        err = ESP_ERR_INVALID_ARG;
+        msg = msg_buf;
         goto exit;
     }
+    uint8_t ap_channel = (uint8_t) ap_channel_value;
     // An omitted password keeps the saved one, an empty string makes an open network
     const char *ap_password = ap_password_item ? cJSON_GetStringValue(ap_password_item) : NULL;
     if (ap_password)
@@ -501,6 +542,7 @@ static esp_err_t post_settings_leds(httpd_req_t *req)
 {
     const char *msg = NULL;
     cJSON *json = NULL;
+    char msg_buf[80];
 
     esp_err_t err = parse_post_json(req, &msg, &json);
     if (err != ESP_OK)
@@ -556,15 +598,22 @@ static esp_err_t post_settings_leds(httpd_req_t *req)
         goto exit;
     }
 
-    size_t block_width = (size_t)cJSON_GetNumberValue(block_width_item);
-    size_t block_height = (size_t)cJSON_GetNumberValue(block_height_item);
-    if (block_width < MIN_BLOCK_SIZE || block_width > MAX_BLOCK_SIZE
-        || block_height < MIN_BLOCK_SIZE || block_height > MAX_BLOCK_SIZE)
+    uint32_t block_width_value = 0;
+    uint32_t block_height_value = 0;
+    err = read_uint(block_width_item, "Field `block_width`", MIN_BLOCK_SIZE, MAX_BLOCK_SIZE,
+            &block_width_value, msg_buf, sizeof(msg_buf));
+    if (err == ESP_OK)
+        err = read_uint(block_height_item, "Field `block_height`", MIN_BLOCK_SIZE, MAX_BLOCK_SIZE,
+                &block_height_value, msg_buf, sizeof(msg_buf));
+    if (err != ESP_OK)
     {
-        msg = "Invalid single block dimensions";
-        err = ESP_ERR_INVALID_ARG;
+        msg = msg_buf;
         goto exit;
     }
+
+    size_t block_width = block_width_value;
+    size_t block_height = block_height_value;
+
     if (block_height * block_width > MAX_BLOCK_LEDS)
     {
         msg = "Too much LEDs in single block";
@@ -572,24 +621,46 @@ static esp_err_t post_settings_leds(httpd_req_t *req)
         goto exit;
     }
 
-    uint8_t horizontal_blocks_count = (uint8_t)cJSON_GetNumberValue(horizontal_blocks_count_item);
-    uint8_t vertical_blocks_count = (uint8_t)cJSON_GetNumberValue(vertical_blocks_count_item);
-    if (horizontal_blocks_count < 1 || vertical_blocks_count < 1 || horizontal_blocks_count * vertical_blocks_count > MAX_SURFACE_BLOCKS)
+    uint32_t horizontal_blocks_value = 0;
+    uint32_t vertical_blocks_value = 0;
+    err = read_uint(horizontal_blocks_count_item, "Field `horizontal_blocks_count`", 1, MAX_SURFACE_BLOCKS,
+            &horizontal_blocks_value, msg_buf, sizeof(msg_buf));
+    if (err == ESP_OK)
+        err = read_uint(vertical_blocks_count_item, "Field `vertical_blocks_count`", 1, MAX_SURFACE_BLOCKS,
+                &vertical_blocks_value, msg_buf, sizeof(msg_buf));
+    if (err != ESP_OK)
+    {
+        msg = msg_buf;
+        goto exit;
+    }
+
+    uint8_t horizontal_blocks_count = (uint8_t) horizontal_blocks_value;
+    uint8_t vertical_blocks_count = (uint8_t) vertical_blocks_value;
+
+    if (horizontal_blocks_count * vertical_blocks_count > MAX_SURFACE_BLOCKS)
     {
         msg = "Invalid number of blocks";
         err = ESP_ERR_INVALID_ARG;
         goto exit;
     }
 
-    int surface_rotation_value = (int)cJSON_GetNumberValue(surface_rotation_item);
-    if (surface_rotation_value < SURFACE_ROTATION_0 || surface_rotation_value > SURFACE_ROTATION_270)
+    uint32_t surface_rotation_value = 0;
+    err = read_uint(surface_rotation_item, "Field `surface_rotation`", SURFACE_ROTATION_0, SURFACE_ROTATION_270,
+            &surface_rotation_value, msg_buf, sizeof(msg_buf));
+    if (err != ESP_OK)
     {
-        msg = "Invalid surface rotation value";
-        err = ESP_ERR_INVALID_ARG;
+        msg = msg_buf;
         goto exit;
     }
 
-    uint8_t type = (uint8_t)cJSON_GetNumberValue(type_item);
+    uint32_t type_value = 0;
+    err = read_uint(type_item, "Field `type`", 0, UINT8_MAX, &type_value, msg_buf, sizeof(msg_buf));
+    if (err != ESP_OK)
+    {
+        msg = msg_buf;
+        goto exit;
+    }
+    uint8_t type = (uint8_t) type_value;
     if (type >= LED_TYPE_MAX)
     {
         msg = "Invalid LED type";
@@ -598,7 +669,15 @@ static esp_err_t post_settings_leds(httpd_req_t *req)
     }
 
     size_t leds = block_width * block_height * horizontal_blocks_count * vertical_blocks_count;
-    uint32_t limit = (uint32_t)cJSON_GetNumberValue(limit_item);
+    uint32_t limit = 0;
+    err = read_uint(limit_item, "Field `current_limit`", 1, (uint32_t) CONFIG_EL_MATRIX_MAX_CURRENT,
+            &limit, msg_buf, sizeof(msg_buf));
+    if (err != ESP_OK)
+    {
+        msg = msg_buf;
+        goto exit;
+    }
+
     if (limit < leds * CONFIG_EL_SINGLE_LED_CURRENT_MA / 50)
     {
         msg = "Current limit too low";
@@ -611,7 +690,7 @@ static esp_err_t post_settings_leds(httpd_req_t *req)
     sys_settings.leds.horizontal_blocks_count = horizontal_blocks_count;
     sys_settings.leds.vertical_blocks_count = vertical_blocks_count;
     sys_settings.leds.type = type;
-    sys_settings.leds.surface_rotation = (uint8_t)surface_rotation_value;
+    sys_settings.leds.surface_rotation = (uint8_t) surface_rotation_value;
     sys_settings.leds.current_limit = limit;
 
     err = sys_settings_save();
@@ -718,6 +797,7 @@ static esp_err_t post_lamp_state(httpd_req_t *req)
 {
     const char *msg = NULL;
     cJSON *json = NULL;
+    char msg_buf[80];
 
     esp_err_t err = parse_post_json(req, &msg, &json);
     if (err != ESP_OK)
@@ -754,7 +834,15 @@ static esp_err_t post_lamp_state(httpd_req_t *req)
 
     if (effect_item)
     {
-        err = surface_set_effect((size_t)cJSON_GetNumberValue(effect_item));
+        uint32_t effect_value = 0;
+        err = read_uint(effect_item, "Item `effect`", 0, (uint32_t) effects_count - 1,
+                &effect_value, msg_buf, sizeof(msg_buf));
+        if (err != ESP_OK)
+        {
+            msg = msg_buf;
+            goto exit;
+        }
+        err = surface_set_effect(effect_value);
         if (err != ESP_OK)
         {
             msg = "Effect setting error";
@@ -772,7 +860,15 @@ static esp_err_t post_lamp_state(httpd_req_t *req)
     }
     if (brightness_item)
     {
-        err = surface_set_brightness((uint8_t)cJSON_GetNumberValue(brightness_item));
+        uint32_t brightness_value = 0;
+        err = read_uint(brightness_item, "Item `brightness`", 0, 255,
+                &brightness_value, msg_buf, sizeof(msg_buf));
+        if (err != ESP_OK)
+        {
+            msg = msg_buf;
+            goto exit;
+        }
+        err = surface_set_brightness((uint8_t) brightness_value);
         if (err != ESP_OK)
         {
             msg = "Brightness setting error";
@@ -781,7 +877,14 @@ static esp_err_t post_lamp_state(httpd_req_t *req)
     }
     if (fps_item)
     {
-        uint8_t fps = (uint8_t)cJSON_GetNumberValue(fps_item);
+        uint32_t fps_value = 0;
+        err = read_uint(fps_item, "Item `fps`", 1, FPS_MAX, &fps_value, msg_buf, sizeof(msg_buf));
+        if (err != ESP_OK)
+        {
+            msg = msg_buf;
+            goto exit;
+        }
+        uint8_t fps = (uint8_t) fps_value;
         uint8_t limit = surface_fps_limit();
         if (fps > limit)
         {
@@ -1073,15 +1176,17 @@ static esp_err_t post_lamp_effect(httpd_req_t *req)
     size_t effect = vol_settings.effect;
 
     cJSON *effect_item = cJSON_GetObjectItem(json, "effect");
-    if (cJSON_IsNumber(effect_item))
+    if (effect_item)
     {
-        effect = (size_t)cJSON_GetNumberValue(effect_item);
-        if (effect >= effects_count)
+        uint32_t effect_value = 0;
+        err = read_uint(effect_item, "Item `effect`", 0, (uint32_t) effects_count - 1,
+                &effect_value, msg_buf, sizeof(msg_buf));
+        if (err != ESP_OK)
         {
-            err = ESP_ERR_INVALID_ARG;
-            msg = "Invalid `effect` value";
+            msg = msg_buf;
             goto exit;
         }
+        effect = effect_value;
     }
 
     cJSON *params = cJSON_GetObjectItem(json, "params");
@@ -1111,24 +1216,19 @@ static esp_err_t post_lamp_effect(httpd_req_t *req)
     for (size_t p = 0; p < effects[effect].params_count; p++)
     {
         cJSON *item = cJSON_GetArrayItem(params, (int)p);
-        if (!cJSON_IsNumber(item))
-        {
-            err = ESP_ERR_INVALID_ARG;
-            msg = "Invalid JSON, parameter value must be numeric";
-            goto exit;
-        }
+        char what[48];
+        snprintf(what, sizeof(what), "Parameter `%s`", effects[effect].params[p].name);
 
-        values[p] = (uint8_t)cJSON_GetNumberValue(item);
-
-        if (values[p] < effects[effect].params[p].min || values[p] > effects[effect].params[p].max)
+        uint32_t value = 0;
+        err = read_uint(item, what, effects[effect].params[p].min, effects[effect].params[p].max,
+                &value, msg_buf, sizeof(msg_buf));
+        if (err != ESP_OK)
         {
-            snprintf(msg_buf, sizeof(msg_buf), "Parameter `%s` must be %d..%d",
-                    effects[effect].params[p].name, effects[effect].params[p].min,
-                    effects[effect].params[p].max);
-            err = ESP_ERR_INVALID_ARG;
             msg = msg_buf;
             goto exit;
         }
+
+        values[p] = (uint8_t) value;
     }
 
     // The whole set goes in at once, so the effect is restarted once and never
