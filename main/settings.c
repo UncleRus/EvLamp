@@ -102,6 +102,53 @@ static bool sys_settings_fix_leds()
     return fixed;
 }
 
+// The strings are stored in fixed size arrays without their length, so a blob
+// written by a different build or by a partial write may leave them without
+// the trailing zero. Cut them at the field boundary and replace the access
+// point SSID: the interface cannot be started with an empty SSID.
+static bool fix_string(void *buffer, size_t size)
+{
+    char *value = buffer;
+
+    if (value[size - 1] != '\0')
+    {
+        value[size - 1] = '\0';
+        return true;
+    }
+
+    return false;
+}
+
+static bool sys_settings_fix_strings()
+{
+    bool fixed = false;
+
+    if (fix_string(sys_settings.wifi.ip.ip, sizeof(sys_settings.wifi.ip.ip)))
+        fixed = true;
+    if (fix_string(sys_settings.wifi.ip.netmask, sizeof(sys_settings.wifi.ip.netmask)))
+        fixed = true;
+    if (fix_string(sys_settings.wifi.ip.gateway, sizeof(sys_settings.wifi.ip.gateway)))
+        fixed = true;
+    if (fix_string(sys_settings.wifi.ip.dns, sizeof(sys_settings.wifi.ip.dns)))
+        fixed = true;
+    if (fix_string(sys_settings.wifi.ap.ssid, sizeof(sys_settings.wifi.ap.ssid)))
+        fixed = true;
+    if (fix_string(sys_settings.wifi.ap.password, sizeof(sys_settings.wifi.ap.password)))
+        fixed = true;
+    if (fix_string(sys_settings.wifi.sta.ssid, sizeof(sys_settings.wifi.sta.ssid)))
+        fixed = true;
+    if (fix_string(sys_settings.wifi.sta.password, sizeof(sys_settings.wifi.sta.password)))
+        fixed = true;
+
+    if (!sys_settings.wifi.ap.ssid[0])
+    {
+        memcpy(sys_settings.wifi.ap.ssid, sys_defaults.wifi.ap.ssid, sizeof(sys_settings.wifi.ap.ssid));
+        fixed = true;
+    }
+
+    return fixed;
+}
+
 // Clamp FPS to what the current LED geometry can physically refresh.
 static bool vol_settings_fix_fps()
 {
@@ -229,11 +276,18 @@ esp_err_t sys_settings_load()
     if (res != ESP_OK)
         return sys_settings_reset();
 
-    if (sys_settings_fix_leds())
-    {
+    bool strings_fixed = sys_settings_fix_strings();
+    bool leds_fixed = sys_settings_fix_leds();
+
+    if (strings_fixed)
+        ESP_LOGW(TAG, "Stored strings are not valid, corrected values will be used");
+    if (leds_fixed)
         ESP_LOGW(TAG, "LED settings are not supported by the hardware, corrected values will be used");
+
+    if (strings_fixed || leds_fixed)
+    {
         if (sys_settings_save() != ESP_OK)
-            ESP_LOGW(TAG, "Could not save corrected LED settings");
+            ESP_LOGW(TAG, "Could not save corrected settings");
     }
 
     return ESP_OK;
