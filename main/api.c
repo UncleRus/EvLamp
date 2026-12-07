@@ -371,10 +371,10 @@ static esp_err_t get_settings_leds(httpd_req_t *req)
     cJSON *res = cJSON_CreateObject();
     cJSON_AddNumberToObject(res, "block_width", sys_settings.leds.block_width);
     cJSON_AddNumberToObject(res, "block_height", sys_settings.leds.block_height);
-    cJSON_AddNumberToObject(res, "h_blocks", sys_settings.leds.h_blocks);
-    cJSON_AddNumberToObject(res, "v_blocks", sys_settings.leds.v_blocks);
+    cJSON_AddNumberToObject(res, "horizontal_blocks_count", sys_settings.leds.horizontal_blocks_count);
+    cJSON_AddNumberToObject(res, "vertical_blocks_count", sys_settings.leds.vertical_blocks_count);
     cJSON_AddNumberToObject(res, "type", sys_settings.leds.type);
-    cJSON_AddNumberToObject(res, "rotation", sys_settings.leds.rotation);
+    cJSON_AddNumberToObject(res, "surface_rotation", sys_settings.leds.surface_rotation);
     cJSON_AddNumberToObject(res, "current_limit", sys_settings.leds.current_limit);
 
     return respond_json(req, res);
@@ -411,17 +411,17 @@ static esp_err_t post_settings_leds(httpd_req_t *req)
         err = ESP_ERR_INVALID_ARG;
         goto exit;
     }
-    cJSON *h_blocks_item = cJSON_GetObjectItem(json, "h_blocks");
-    if (!cJSON_IsNumber(h_blocks_item))
+    cJSON *horizontal_blocks_count_item = cJSON_GetObjectItem(json, "horizontal_blocks_count");
+    if (!cJSON_IsNumber(horizontal_blocks_count_item))
     {
-        msg = "Field `h_blocks` not found or invalid";
+        msg = "Field `horizontal_blocks_count` not found or invalid";
         err = ESP_ERR_INVALID_ARG;
         goto exit;
     }
-    cJSON *v_blocks_item = cJSON_GetObjectItem(json, "v_blocks");
-    if (!cJSON_IsNumber(v_blocks_item))
+    cJSON *vertical_blocks_count_item = cJSON_GetObjectItem(json, "vertical_blocks_count");
+    if (!cJSON_IsNumber(vertical_blocks_count_item))
     {
-        msg = "Field `v_blocks` not found or invalid";
+        msg = "Field `vertical_blocks_count` not found or invalid";
         err = ESP_ERR_INVALID_ARG;
         goto exit;
     }
@@ -432,10 +432,10 @@ static esp_err_t post_settings_leds(httpd_req_t *req)
         err = ESP_ERR_INVALID_ARG;
         goto exit;
     }
-    cJSON *rotation_item = cJSON_GetObjectItem(json, "rotation");
-    if (!cJSON_IsNumber(rotation_item))
+    cJSON *surface_rotation_item = cJSON_GetObjectItem(json, "surface_rotation");
+    if (!cJSON_IsNumber(surface_rotation_item))
     {
-        msg = "Field `rotation` not found or invalid";
+        msg = "Field `surface_rotation` not found or invalid";
         err = ESP_ERR_INVALID_ARG;
         goto exit;
     }
@@ -463,19 +463,19 @@ static esp_err_t post_settings_leds(httpd_req_t *req)
         goto exit;
     }
 
-    uint8_t h_blocks = (uint8_t)cJSON_GetNumberValue(h_blocks_item);
-    uint8_t v_blocks = (uint8_t)cJSON_GetNumberValue(v_blocks_item);
-    if (h_blocks < 1 || v_blocks < 1 || h_blocks * v_blocks > MAX_SURFACE_BLOCKS)
+    uint8_t horizontal_blocks_count = (uint8_t)cJSON_GetNumberValue(horizontal_blocks_count_item);
+    uint8_t vertical_blocks_count = (uint8_t)cJSON_GetNumberValue(vertical_blocks_count_item);
+    if (horizontal_blocks_count < 1 || vertical_blocks_count < 1 || horizontal_blocks_count * vertical_blocks_count > MAX_SURFACE_BLOCKS)
     {
         msg = "Invalid number of blocks";
         err = ESP_ERR_INVALID_ARG;
         goto exit;
     }
 
-    uint8_t rotation = (uint8_t)cJSON_GetNumberValue(rotation_item);
-    if (rotation > MATRIX_ROTATION_270)
+    int surface_rotation_value = (int)cJSON_GetNumberValue(surface_rotation_item);
+    if (surface_rotation_value < SURFACE_ROTATION_0 || surface_rotation_value > SURFACE_ROTATION_270)
     {
-        msg = "Invalid matrix rotation value";
+        msg = "Invalid surface rotation value";
         err = ESP_ERR_INVALID_ARG;
         goto exit;
     }
@@ -488,7 +488,7 @@ static esp_err_t post_settings_leds(httpd_req_t *req)
         goto exit;
     }
 
-    size_t leds = block_width * block_height * h_blocks * v_blocks;
+    size_t leds = block_width * block_height * horizontal_blocks_count * vertical_blocks_count;
     uint32_t limit = (uint32_t)cJSON_GetNumberValue(limit_item);
     if (limit < leds * CONFIG_EL_SINGLE_LED_CURRENT_MA / 50)
     {
@@ -499,10 +499,10 @@ static esp_err_t post_settings_leds(httpd_req_t *req)
 
     sys_settings.leds.block_width = block_width;
     sys_settings.leds.block_height = block_height;
-    sys_settings.leds.h_blocks = h_blocks;
-    sys_settings.leds.v_blocks = v_blocks;
+    sys_settings.leds.horizontal_blocks_count = horizontal_blocks_count;
+    sys_settings.leds.vertical_blocks_count = vertical_blocks_count;
     sys_settings.leds.type = type;
-    sys_settings.leds.rotation = rotation;
+    sys_settings.leds.surface_rotation = (uint8_t)surface_rotation_value;
     sys_settings.leds.current_limit = limit;
 
     err = sys_settings_save();
@@ -583,6 +583,7 @@ static esp_err_t get_lamp_state(httpd_req_t *req)
     cJSON_AddNumberToObject(res, "effect", vol_settings.effect);
     cJSON_AddNumberToObject(res, "brightness", vol_settings.brightness);
     cJSON_AddNumberToObject(res, "fps", vol_settings.fps);
+    cJSON_AddNumberToObject(res, "fps_limit", surface_fps_limit());
 
     return respond_json(req, res);
 }
@@ -662,7 +663,16 @@ static esp_err_t post_lamp_state(httpd_req_t *req)
     }
     if (fps_item)
     {
-        err = surface_set_fps((uint8_t)cJSON_GetNumberValue(fps_item));
+        uint8_t fps = (uint8_t)cJSON_GetNumberValue(fps_item);
+        uint8_t limit = surface_fps_limit();
+        if (fps > limit)
+        {
+            ESP_LOGW(TAG, "Requested FPS %d is too high for the current block size, limiting to %d", fps, limit);
+            fps = limit;
+            msg = "FPS limited to the maximum value supported by the current block size";
+        }
+
+        err = surface_set_fps(fps);
         if (err != ESP_OK)
         {
             msg = "FPS setting error";

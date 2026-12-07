@@ -146,8 +146,6 @@ esp_err_t effect_gif_run(framebuffer_t *fb)
     }
     next_frame_time = delay_cs == NSGIF_INFINITE ? UINT32_MAX : time_cs + delay_cs - 1;
 
-    CHECK(fb_begin(fb));
-
     nsgif_bitmap_t *bitmap;
     res = nsgif_frame_decode(gif, frame, &bitmap);
     if (res != NSGIF_OK)
@@ -157,6 +155,8 @@ esp_err_t effect_gif_run(framebuffer_t *fb)
     }
 
     uint32_t *frame_image = (uint32_t *)bitmap;
+
+    CHECK(fb_begin(fb));
 
     for (size_t x = frame_rect.x0; x < MIN(fb->width, frame_rect.x1); x++)
         for (size_t y = frame_rect.y0; y < MIN(fb->height, frame_rect.y1); y++)

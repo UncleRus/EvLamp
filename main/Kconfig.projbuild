@@ -93,12 +93,12 @@ menu "*** EvLamp configuration ***"
 				range 8 128
 				default 16
 
-			config EL_MATRIX_H_BLOCKS
+			config EL_MATRIX_HORIZONTAL_BLOCKS
 				int "Number of blocks (LED matrices) horizontally"
 				range 1 8
 				default 1
 
-			config EL_MATRIX_V_BLOCKS
+			config EL_MATRIX_VERTICAL_BLOCKS
 				int "Number of blocks (LED matrices) vertically"
 				range 1 8
 				default 1
@@ -172,20 +172,20 @@ menu "*** EvLamp configuration ***"
 				int "Restrict maximal current consuming by all LEDs, mA"
 				default 5000
 
-			choice EL_MATRIX_ROTATION_C
+			choice EL_SURFACE_ROTATION_C
 				prompt "Surface rotation"
-				default EL_MATRIX_ROTATION_0
+				default EL_SURFACE_ROTATION_0
 
-				config EL_MATRIX_ROTATION_0
+				config EL_SURFACE_ROTATION_0
 					bool "No rotation"
 
-				config EL_MATRIX_ROTATION_90
+				config EL_SURFACE_ROTATION_90
 					bool "90 degrees clockwise"
 
-				config EL_MATRIX_ROTATION_180
+				config EL_SURFACE_ROTATION_180
 					bool "180 degrees"
 
-				config EL_MATRIX_ROTATION_270
+				config EL_SURFACE_ROTATION_270
 					bool "270 degrees clockwise"
 			endchoice
 

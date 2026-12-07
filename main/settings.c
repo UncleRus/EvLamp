@@ -37,13 +37,13 @@ static system_settings_t sys_defaults = {
         },
     },
     .leds = {
-        .block_width   = CONFIG_EL_MATRIX_WIDTH,
-        .block_height  = CONFIG_EL_MATRIX_HEIGHT,
-        .h_blocks      = CONFIG_EL_MATRIX_H_BLOCKS,
-        .v_blocks      = CONFIG_EL_MATRIX_V_BLOCKS,
-        .type          = DEFAULT_LED_TYPE,
-        .rotation      = DEFAULT_MATRIX_ROTATION,
-        .current_limit = CONFIG_EL_MATRIX_MAX_CURRENT,
+        .block_width             = CONFIG_EL_MATRIX_WIDTH,
+        .block_height            = CONFIG_EL_MATRIX_HEIGHT,
+        .horizontal_blocks_count = CONFIG_EL_MATRIX_HORIZONTAL_BLOCKS,
+        .vertical_blocks_count   = CONFIG_EL_MATRIX_VERTICAL_BLOCKS,
+        .type                    = DEFAULT_LED_TYPE,
+        .surface_rotation        = DEFAULT_SURFACE_ROTATION,
+        .current_limit           = CONFIG_EL_MATRIX_MAX_CURRENT,
     },
 };
 
@@ -52,6 +52,69 @@ static const volatile_settings_t vol_defaults = {
     .brightness = CONFIG_EL_BRIGHTNESS_DEFAULT,
     .effect     = CONFIG_EL_EFFECT_DEFAULT,
 };
+
+// Bring LED settings loaded from NVS (or the build defaults) into the range
+// supported by the hardware: uniform block size within limits, at most
+// MAX_SURFACE_BLOCKS blocks and at most MAX_BLOCK_LEDS per block.
+static bool sys_settings_fix_leds()
+{
+    bool fixed = false;
+
+    if (sys_settings.leds.block_width < MIN_BLOCK_SIZE || sys_settings.leds.block_width > MAX_BLOCK_SIZE)
+    {
+        sys_settings.leds.block_width = sys_defaults.leds.block_width;
+        fixed = true;
+    }
+    if (sys_settings.leds.block_height < MIN_BLOCK_SIZE || sys_settings.leds.block_height > MAX_BLOCK_SIZE)
+    {
+        sys_settings.leds.block_height = sys_defaults.leds.block_height;
+        fixed = true;
+    }
+    if (sys_settings.leds.block_width * sys_settings.leds.block_height > MAX_BLOCK_LEDS)
+    {
+        sys_settings.leds.block_width = MAX_BLOCK_LEDS / sys_settings.leds.block_height;
+        fixed = true;
+    }
+    if (sys_settings.leds.horizontal_blocks_count < 1 || sys_settings.leds.vertical_blocks_count < 1 ||
+        sys_settings.leds.horizontal_blocks_count * sys_settings.leds.vertical_blocks_count > MAX_SURFACE_BLOCKS)
+    {
+        sys_settings.leds.horizontal_blocks_count = sys_defaults.leds.horizontal_blocks_count;
+        sys_settings.leds.vertical_blocks_count = sys_defaults.leds.vertical_blocks_count;
+        fixed = true;
+    }
+    if (sys_settings.leds.type >= LED_TYPE_MAX)
+    {
+        sys_settings.leds.type = sys_defaults.leds.type;
+        fixed = true;
+    }
+    if (sys_settings.leds.surface_rotation > SURFACE_ROTATION_270)
+    {
+        sys_settings.leds.surface_rotation = sys_defaults.leds.surface_rotation;
+        fixed = true;
+    }
+
+    return fixed;
+}
+
+// Clamp FPS to what the current LED geometry can physically refresh.
+static bool vol_settings_fix_fps()
+{
+    size_t leds = (size_t)sys_settings.leds.block_width * sys_settings.leds.block_height;
+    uint8_t limit = max_fps_for_leds(leds);
+    uint8_t fps = vol_settings.fps < 1 ? 1 : vol_settings.fps;
+
+    if (fps > limit)
+    {
+        ESP_LOGW(TAG, "FPS %d is too high for %d LEDs per block, limiting to %d", fps, (int)leds, limit);
+        fps = limit;
+    }
+
+    if (fps == vol_settings.fps)
+        return false;
+
+    vol_settings.fps = fps;
+    return true;
+}
 
 static esp_err_t storage_load(const char *storage_name, void *target, size_t size)
 {
@@ -137,6 +200,8 @@ esp_err_t sys_settings_reset()
         sys_defaults.wifi.sta.threshold.authmode = WIFI_AUTH_OPEN;
 
     memcpy(&sys_settings, &sys_defaults, sizeof(system_settings_t));
+    if (sys_settings_fix_leds())
+        ESP_LOGW(TAG, "Default LED settings do not fit hardware limits and were corrected");
     CHECK(sys_settings_save());
 
     ESP_LOGW(TAG, "System settings have been reset to defaults");
@@ -150,6 +215,13 @@ esp_err_t sys_settings_load()
     if (res != ESP_OK)
         return sys_settings_reset();
 
+    if (sys_settings_fix_leds())
+    {
+        ESP_LOGW(TAG, "LED settings are not supported by the hardware, corrected values will be used");
+        if (sys_settings_save() != ESP_OK)
+            ESP_LOGW(TAG, "Could not save corrected LED settings");
+    }
+
     return ESP_OK;
 }
 
@@ -161,6 +233,7 @@ esp_err_t sys_settings_save()
 esp_err_t vol_settings_reset()
 {
     memcpy(&vol_settings, &vol_defaults, sizeof(volatile_settings_t));
+    vol_settings_fix_fps();
     CHECK(vol_settings_save());
 
     ESP_LOGW(TAG, "Volatile settings have been reset to defaults");
@@ -173,6 +246,12 @@ esp_err_t vol_settings_load()
     esp_err_t res = storage_load(STORAGE_VOLATILE_NAME, &vol_settings, sizeof(volatile_settings_t));
     if (res != ESP_OK)
         return vol_settings_reset();
+
+    if (vol_settings_fix_fps())
+    {
+        if (vol_settings_save() != ESP_OK)
+            ESP_LOGW(TAG, "Could not save corrected FPS setting");
+    }
 
     return ESP_OK;
 }

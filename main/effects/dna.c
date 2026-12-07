@@ -25,16 +25,18 @@ static uint32_t offset;
 static const rgb_t dark_slate_gray = C_DARK_SLATE_GRAY;
 static const rgb_t white = C_WHITE;
 
-static void horizontal_line(framebuffer_t *fb, uint8_t x1, uint8_t x2, uint8_t y, rgb_t color, bool dot)
+static void horizontal_line(framebuffer_t *fb, size_t x1, size_t x2, size_t y, rgb_t color, bool dot)
 {
-    uint8_t steps = abs8(x2 - x1) + 1;
+    size_t steps = (x1 > x2 ? x1 - x2 : x2 - x1) + 1;
 
-    for (uint8_t i = 1; i <= steps; i++)
+    for (size_t i = 1; i <= steps; i++)
     {
-        uint8_t dx = lerp8by8(x1, x2, i * 255 / steps);
+        // dna supports framebuffers up to 256x256, so half-width fits uint8_t
+        uint8_t frac = (uint8_t)(i * 255 / steps);
+        size_t dx = lerp8by8((uint8_t)x1, (uint8_t)x2, frac);
         rgb_t pixel;
         fb_get_pixel_rgb(fb, dx, y, &pixel);
-        pixel = rgb_scale_video(rgb_add_rgb(pixel, color), i * 255 / steps);
+        pixel = rgb_scale_video(rgb_add_rgb(pixel, color), frac);
         fb_set_pixel_rgb(fb, dx, y, pixel);
     }
 
@@ -56,7 +58,7 @@ esp_err_t effect_dna_run(framebuffer_t *fb)
 
     fb_fade(fb, 130);
 
-    for (uint8_t i = 0; i < fb->height; i++)
+    for (size_t i = 0; i < fb->height; i++)
     {
         uint16_t x1 = beatsin8(PARAM_VAL(dna, P_SPEED), 0, fb->width - 1, 0, i * PARAM_VAL(dna, P_SIZE))
                 + beatsin8(PARAM_VAL(dna, P_SPEED) - 7, 0, fb->width - 1, 0, i * PARAM_VAL(dna, P_SIZE) + 128);

@@ -3,6 +3,9 @@
 <head>
 	<meta charset="utf8">
 	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<meta name="theme-color" content="#0b0e13">
+	<link rel="icon" href="/favicon.ico" sizes="32x32">
+	<link rel="icon" type="image/svg+xml" href="/favicon.svg">
 	<title>EvLamp</title>
 	<link rel="stylesheet" href="styles.css">
 	<script type="text/javascript" src="jquery.js"></script>
@@ -88,100 +91,117 @@
 		</div>
 		<!-- Main page -->
 		<div id="f_main">
-			<div class="row">
-				<div class="cell-icon">
-					<svg class="icon icon-brightness"><use xlink:href="#icon-brightness"></use></svg>
+			<section class="card">
+				<div class="card-head">
+					<h2>Light</h2>
 				</div>
-				<div class="cell-max">
-					<input id="brightness" class="fullwidth" type="range" min="0" max="255" step="1">
-				</div>
-				<div id="brightness-val" class="cell-val">99</div>
-			</div>
-			<div class="row">
-				<div class="cell-icon">
-					<svg class="icon icon-fps"><use xlink:href="#icon-fps"></use></svg>
-				</div>
-				<div class="cell-max">
-					<input id="fps" class="fullwidth" type="range" min="1" max="90" step="1">
-				</div>
-				<div id="fps-val" class="cell-val">99</div>
-			</div>
-			<div class="row">
-				<div class="cell-icon">
-					<svg class="icon icon-effect"><use xlink:href="#icon-effect"></use></svg>
-				</div>
-				<div class="cell-max">
-					<select id="effect" class="fullwidth"></select>
-				</div>
-				<div class="cell-val"></div>
-			</div>
-			<div id="effect_params">
 				<div class="row">
-					<div class="cell-name">Speed</div>
+					<div class="cell-icon">
+						<svg class="icon icon-brightness"><use xlink:href="#icon-brightness"></use></svg>
+					</div>
+					<div class="cell-name">Brightness</div>
 					<div class="cell-max">
-						<input id="param_hue" class="fullwidth" type="range" min="1" max="255" step="1">
+						<input id="brightness" class="fullwidth" type="range" min="0" max="255" step="1">
+					</div>
+					<div id="brightness-val" class="cell-val">0</div>
+				</div>
+				<div class="row">
+					<div class="cell-icon">
+						<svg class="icon icon-fps"><use xlink:href="#icon-fps"></use></svg>
+					</div>
+					<div class="cell-name">Frame rate</div>
+					<div class="cell-max">
+						<input id="fps" class="fullwidth" type="range" min="1" max="90" step="1">
+					</div>
+					<div id="fps-val" class="cell-val">0</div>
+				</div>
+				<div class="row">
+					<div class="cell-icon">
+						<svg class="icon icon-effect"><use xlink:href="#icon-effect"></use></svg>
+					</div>
+					<div class="cell-name">Effect</div>
+					<div class="cell-max">
+						<select id="effect" class="fullwidth"></select>
 					</div>
 					<div class="cell-val"></div>
-				</div>				
-			</div>
+				</div>
+			</section>
+			<section class="card" id="effect_params_card">
+				<div class="card-head">
+					<h2>Effect parameters</h2>
+				</div>
+				<div id="effect_params"></div>
+			</section>
 		</div>
 		<!-- Wifi form -->
 		<div class="form" id="f_wifi">
 			<div id="f_wifi_message" class="message"></div>
-			<fieldset>
-				<legend>Common settings</legend>
-				<div class="ui-widget">
-					<label for="i_wifi_mode">Mode:</label>
-					<select id="i_wifi_mode">
-						<option id="i_wifi_mode_ap" value="2">Access Point</option>
-						<option id="i_wifi_mode_sta" value="1">Station</option>
-					</select>
-				</div>
-				<div class="ui-widget">
-					<label for="i_wifi_ip_dhcp">Enable DHCP</label>
-					<div><input type="checkbox" id="i_wifi_ip_dhcp" style="min-width: auto;"></div>
-				</div>
-				<div class="ui-widget">
-					<label for="i_wifi_ip_ip">IP address:</label>
-					<input type="text" id="i_wifi_ip_ip" />
-				</div>
-				<div class="ui-widget">
-					<label for="i_wifi_ip_netmask">Netmask:</label>
-					<input type="text" id="i_wifi_ip_netmask" />
-				</div>
-				<div class="ui-widget">
-					<label for="i_wifi_ip_gateway">Gateway:</label>
-					<input type="text" id="i_wifi_ip_gateway" />
-				</div>
-				<div class="ui-widget">
-					<label for="i_wifi_ip_dns">DNS:</label>
-					<input type="text" id="i_wifi_ip_dns" />
-				</div>
-			</fieldset>
-			<fieldset id="wifi_ap">
-				<legend>Access Point settings</legend>
-				<div class="ui-widget">
-					<label for="i_wifi_ap_ssid">SSID:</label>
-					<input type="text" id="i_wifi_ap_ssid" />
-				</div>
-				<div class="ui-widget">
-					<label for="i_wifi_ap_channel">Channel:</label>
-					<input type="number" id="i_wifi_ap_channel" />
-				</div>
-				<div class="ui-widget">
-					<label for="i_wifi_ap_password">Password:</label>
-					<input type="text" id="i_wifi_ap_password" />
+			<fieldset class="group">
+				<div class="card">
+					<div class="card-head">
+						<h2>Common settings</h2>
+					</div>
+					<div class="ui-widget">
+						<label for="i_wifi_mode">Mode:</label>
+						<select id="i_wifi_mode">
+							<option id="i_wifi_mode_ap" value="2">Access Point</option>
+							<option id="i_wifi_mode_sta" value="1">Station</option>
+						</select>
+					</div>
+					<div class="ui-widget">
+						<label for="i_wifi_ip_dhcp">Enable DHCP</label>
+						<div><input type="checkbox" id="i_wifi_ip_dhcp" style="min-width: auto;"></div>
+					</div>
+					<div class="ui-widget">
+						<label for="i_wifi_ip_ip">IP address:</label>
+						<input type="text" id="i_wifi_ip_ip" />
+					</div>
+					<div class="ui-widget">
+						<label for="i_wifi_ip_netmask">Netmask:</label>
+						<input type="text" id="i_wifi_ip_netmask" />
+					</div>
+					<div class="ui-widget">
+						<label for="i_wifi_ip_gateway">Gateway:</label>
+						<input type="text" id="i_wifi_ip_gateway" />
+					</div>
+					<div class="ui-widget">
+						<label for="i_wifi_ip_dns">DNS:</label>
+						<input type="text" id="i_wifi_ip_dns" />
+					</div>
 				</div>
 			</fieldset>
-			<fieldset id="wifi_station">
-				<legend>Station settings</legend>
-				<div class="ui-widget">
-					<label for="i_wifi_sta_ssid">SSID:</label>
-					<input type="text" id="i_wifi_sta_ssid" />
+			<fieldset class="group" id="wifi_ap">
+				<div class="card">
+					<div class="card-head">
+						<h2>Access Point settings</h2>
+					</div>
+					<div class="ui-widget">
+						<label for="i_wifi_ap_ssid">SSID:</label>
+						<input type="text" id="i_wifi_ap_ssid" />
+					</div>
+					<div class="ui-widget">
+						<label for="i_wifi_ap_channel">Channel:</label>
+						<input type="number" id="i_wifi_ap_channel" />
+					</div>
+					<div class="ui-widget">
+						<label for="i_wifi_ap_password">Password:</label>
+						<input type="text" id="i_wifi_ap_password" />
+					</div>
 				</div>
-				<div class="ui-widget">
-					<label for="i_wifi_sta_password">Password:</label>
-					<input type="text" id="i_wifi_sta_password" />
+			</fieldset>
+			<fieldset class="group" id="wifi_station">
+				<div class="card">
+					<div class="card-head">
+						<h2>Station settings</h2>
+					</div>
+					<div class="ui-widget">
+						<label for="i_wifi_sta_ssid">SSID:</label>
+						<input type="text" id="i_wifi_sta_ssid" />
+					</div>
+					<div class="ui-widget">
+						<label for="i_wifi_sta_password">Password:</label>
+						<input type="text" id="i_wifi_sta_password" />
+					</div>
 				</div>
 			</fieldset>
 			<div class="buttons">
@@ -199,7 +219,7 @@
 					let $i_wifi_ip_dhcp = $('#i_wifi_ip_dhcp');
 					$i_wifi_ip_dhcp.change(function () {
 						$('#i_wifi_ip_ip, #i_wifi_ip_netmask, #i_wifi_ip_gateway, #i_wifi_ip_dns')
-								.prop('enabled', !$i_wifi_ip_dhcp.prop('checked'));
+								.prop('disabled', $i_wifi_ip_dhcp.prop('checked'));
 					});
 				});
 			</script>
@@ -207,49 +227,53 @@
 		<!-- leds form -->
 		<div class="form" id="f_leds">
 			<div id="f_leds_message" class="message"></div>
-			<fieldset>
-				<legend>LEDs settings</legend>
-				<div class="ui-widget">
-					<label for="i_leds_block_width">Block width:</label>
-					<input type="number" id="i_leds_block_width"/>
-				</div>
-				<div class="ui-widget">
-					<label for="i_leds_block_height">Block height:</label>
-					<input type="number" id="i_leds_block_height"/>
-				</div>
-				<div class="ui-widget">
-					<label for="i_leds_h_blocks">Horizontal blocks:</label>
-					<input type="number" id="i_leds_h_blocks"/>
-				</div>
-				<div class="ui-widget">
-					<label for="i_leds_v_blocks">Vertical blocks:</label>
-					<input type="number" id="i_leds_v_blocks"/>
-				</div>
-				<div class="ui-widget">
-					<label>&nbsp;</label>
-					<i class="ui-text" id="t_leds_layout"></i>
-				</div>
-				<div class="ui-widget">
-					<label for="i_leds_type">Type of LEDs:</label>
-					<select id="i_leds_type">
-						<option value="0">WS2812</option>
-						<option value="1">SK6812</option>
-						<option value="2">APA106</option>
-						<option value="3">SM16703</option>
-					</select>
-				</div><!--
-				<div class="ui-widget">
-					<label for="i_leds_rotation">Matrix rotation:</label>
-					<select id="i_leds_rotation">
-						<option value="0">0°</option>
-						<option value="1">90°</option>
-						<option value="2">180°</option>
-						<option value="3">270°</option>
-					</select>
-				</div> -->
-				<div class="ui-widget">
-					<label for="i_leds_current_limit">Current limit, mA:</label>
-					<input type="number" id="i_leds_current_limit" />
+			<fieldset class="group">
+				<div class="card">
+					<div class="card-head">
+						<h2>LEDs settings</h2>
+					</div>
+					<div class="ui-widget">
+						<label for="i_leds_block_width">Block width:</label>
+						<input type="number" id="i_leds_block_width"/>
+					</div>
+					<div class="ui-widget">
+						<label for="i_leds_block_height">Block height:</label>
+						<input type="number" id="i_leds_block_height"/>
+					</div>
+					<div class="ui-widget">
+						<label for="i_leds_horizontal_blocks_count">Horizontal blocks:</label>
+						<input type="number" id="i_leds_horizontal_blocks_count"/>
+					</div>
+					<div class="ui-widget">
+						<label for="i_leds_vertical_blocks_count">Vertical blocks:</label>
+						<input type="number" id="i_leds_vertical_blocks_count"/>
+					</div>
+					<div class="ui-widget">
+						<label>&nbsp;</label>
+						<i class="ui-text" id="t_leds_layout"></i>
+					</div>
+					<div class="ui-widget">
+						<label for="i_leds_type">Type of LEDs:</label>
+						<select id="i_leds_type">
+							<option value="0">WS2812</option>
+							<option value="1">SK6812</option>
+							<option value="2">APA106</option>
+							<option value="3">SM16703</option>
+						</select>
+					</div>
+					<div class="ui-widget">
+						<label for="i_leds_surface_rotation">Surface rotation:</label>
+						<select id="i_leds_surface_rotation">
+							<option value="0">0° (no rotation)</option>
+							<option value="1">90° clockwise</option>
+							<option value="2">180°</option>
+							<option value="3">270° clockwise</option>
+						</select>
+					</div>
+					<div class="ui-widget">
+						<label for="i_leds_current_limit">Current limit, mA:</label>
+						<input type="number" id="i_leds_current_limit" />
+					</div>
 				</div>
 			</fieldset>
 			<div class="buttons">
@@ -258,16 +282,16 @@
 			</div>
 			<script>
 				$(document).ready(function () {
-					$('#i_leds_v_blocks, #i_leds_h_blocks').change(function () {
-						let h_blocks = parseInt($('#i_leds_h_blocks').val());
-						let v_blocks = parseInt($('#i_leds_v_blocks').val());
-						let h_leds = h_blocks * parseInt($('#i_leds_block_width').val())
-						let v_leds = v_blocks * parseInt($('#i_leds_block_height').val())
+					$('#i_leds_vertical_blocks_count, #i_leds_horizontal_blocks_count').change(function () {
+						let horizontal_blocks_count = parseInt($('#i_leds_horizontal_blocks_count').val());
+						let vertical_blocks_count = parseInt($('#i_leds_vertical_blocks_count').val());
+						let h_leds = horizontal_blocks_count * parseInt($('#i_leds_block_width').val())
+						let v_leds = vertical_blocks_count * parseInt($('#i_leds_block_height').val())
 						$('#t_leds_layout').html(
-							'Blocks: {blocks} ({h_blocks}x{v_blocks}), LEDs: {leds} ({h_leds}x{v_leds})'.format({
-								blocks: h_blocks * v_blocks,
-								h_blocks: h_blocks,
-								v_blocks: v_blocks,
+							'Blocks: {blocks} ({horizontal_blocks_count}x{vertical_blocks_count}), LEDs: {leds} ({h_leds}x{v_leds})'.format({
+								blocks: horizontal_blocks_count * vertical_blocks_count,
+								horizontal_blocks_count: horizontal_blocks_count,
+								vertical_blocks_count: vertical_blocks_count,
 								leds: h_leds * v_leds,
 								h_leds: h_leds,
 								v_leds: v_leds
@@ -282,33 +306,33 @@
 	</div>
 	<!-- -------------------------------------------------------------------------- -->
 	<div id="page">
-		<div class="header">
-			<div class="left">
-				<table><tr><td>
-					<label class="switch">
-						<input type="checkbox" class="onoff"><span class="slider round"></span>
-					</label>
-				</td><td>
-					<div class="header-left">
-						<span id="app_name">EvLamp</span>
-						<span class="small">
-							version: <span id="app_version">1.013423</span>,
-							built at <span id="build_date">01 May 2021</span>
-						</span>
-						<span class="small"><a href="https://github.com/UncleRus/EvLamp">(Project on GitHub)</a></span>
-					</div>
-				</td></tr></table>
+		<div class="topbar">
+			<div class="header">
+			<label class="switch" title="Power">
+				<input type="checkbox" class="onoff" aria-label="Power">
+				<span class="slider round"></span>
+			</label>
+			<div class="brand">
+				<a id="app_name" href="#" title="Main page">EvLamp</a>
+				<span class="meta">
+					v<span id="app_version">0.0.0</span> · <span id="build_date">—</span> ·
+					<a href="https://github.com/UncleRus/EvLamp" target="_blank" rel="noopener">GitHub</a>
+				</span>
 			</div>
-			<a id="btn_menu" class="icon" style="cursor: pointer"><svg class="icon icon-menu"><use xlink:href="#icon-menu"></use></svg></a>
+			<a id="btn_menu" class="icon menu-btn" role="button" aria-label="Menu">
+				<svg class="icon icon-menu"><use xlink:href="#icon-menu"></use></svg>
+			</a>
+			</div>
+			<div id="menu">
+				<a id="mi_main" href="#"><svg class="icon icon-main"><use xlink:href="#icon-main"></use></svg> Main page</a>
+				<a id="mi_wifi" href="#"><svg class="icon icon-wifi"><use xlink:href="#icon-wifi"></use></svg> WiFi settings</a>
+				<a id="mi_leds" href="#"><svg class="icon icon-leds"><use xlink:href="#icon-leds"></use></svg> LEDs settings</a>
+				<a id="mi_reset_effects" href="#"><svg class="icon icon-reset-effects"><use xlink:href="#icon-reset-effects"></use></svg> Reset effect settings</a>
+				<a id="mi_reset" href="#"><svg class="icon icon-reset"><use xlink:href="#icon-reset"></use></svg> Reset system settings</a>
+				<a id="mi_reboot" href="#"><svg class="icon icon-reboot"><use xlink:href="#icon-reboot"></use></svg> Reboot</a>
+			</div>
 		</div>
-		<div id="menu">
-			<a id="mi_main" href="#"><svg class="icon icon-main"><use xlink:href="#icon-main"></use></svg> Main page</a>
-			<a id="mi_wifi" href="#"><svg class="icon icon-wifi"><use xlink:href="#icon-wifi"></use></svg> WiFi settings</a>
-			<a id="mi_leds" href="#"><svg class="icon icon-leds"><use xlink:href="#icon-leds"></use></svg> LEDs settings</a>
-			<a id="mi_reset_effects" href="#"><svg class="icon icon-reset-effects"><use xlink:href="#icon-reset-effects"></use></svg> Reset effect settings</a>
-			<a id="mi_reset" href="#"><svg class="icon icon-reset"><use xlink:href="#icon-reset"></use></svg> Reset system settings</a>
-			<a id="mi_reboot" href="#"><svg class="icon icon-reboot"><use xlink:href="#icon-reboot"></use></svg> Reboot</a>
-		</div>
+		<div id="menu_backdrop"></div>
 		<div id="content">
 	</div>
 	<!-- -------------------------------------------------------------------------- -->
@@ -354,7 +378,7 @@
 				$effect.val(state.effect);
 				$brightness.val(state.brightness);
 				$brightness_val.html(state.brightness);
-				$fps.val(state.fps);
+				$fps.val(state.fps).attr('max', Math.min(90, state.fps_limit));
 				$fps_val.html(state.fps);
 			});
 		});
@@ -530,10 +554,10 @@
 			let data = {
 				block_width: parseInt($('#i_leds_block_width').val()),
 				block_height: parseInt($('#i_leds_block_height').val()),
-				h_blocks: parseInt($('#i_leds_h_blocks').val()),
-				v_blocks: parseInt($('#i_leds_v_blocks').val()),
+				horizontal_blocks_count: parseInt($('#i_leds_horizontal_blocks_count').val()),
+				vertical_blocks_count: parseInt($('#i_leds_vertical_blocks_count').val()),
 				type: parseInt($('#i_leds_type').val()),
-				//rotation: parseInt($('#i_leds_rotation').val()),
+				surface_rotation: parseInt($('#i_leds_surface_rotation').val()),
 				current_limit: parseInt($('#i_leds_current_limit').val()),
 			};
 			console.log(data);
@@ -556,11 +580,32 @@
 		
 
 		// Menu
+		let $menu_backdrop = $('#menu_backdrop');
+		function close_menu()
+		{
+			$menu.removeClass('visible');
+			$menu_backdrop.removeClass('visible');
+		}
 		$('#btn_menu').click(function() {
-			$menu.toggleClass('visible');
+			let visible = !$menu.hasClass('visible');
+			$menu.toggleClass('visible', visible);
+			$menu_backdrop.toggleClass('visible', visible);
 		});
 		$menu.children().click(function() {
-			$menu.removeClass('visible');
+			close_menu();
+		});
+		$menu_backdrop.click(close_menu);
+		$(document).keydown(function(e) {
+			if (e.key === 'Escape')
+				close_menu();
+		});
+
+		// return to the main page
+		$('#app_name').click(function(e) {
+			e.preventDefault();
+			close_menu();
+			$mi_main.click();
+			window.scrollTo(0, 0);
 		});
 
 		// show wifi form
@@ -596,13 +641,13 @@
 				console.log(data);
 				$('#i_leds_block_width').val(data.block_width);
 				$('#i_leds_block_height').val(data.block_height);
-				$('#i_leds_h_blocks').val(data.h_blocks);
-				$('#i_leds_v_blocks').val(data.v_blocks);
+				$('#i_leds_horizontal_blocks_count').val(data.horizontal_blocks_count);
+				$('#i_leds_vertical_blocks_count').val(data.vertical_blocks_count);
 				$('#i_leds_type').val(data.type);
-				//$('#i_leds_rotation').val(data.rotation);
+				$('#i_leds_surface_rotation').val(data.surface_rotation);
 				$('#i_leds_current_limit').val(data.current_limit);
 
-				$('#i_leds_v_blocks').change();
+				$('#i_leds_vertical_blocks_count').change();
 			});
 		});
 

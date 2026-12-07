@@ -25,4 +25,6 @@ esp_err_t surface_increment_brightness(int8_t val);
 
 esp_err_t surface_set_fps(uint8_t val);
 
+uint8_t surface_fps_limit();
+
 #endif /* EVLAMP_SURFACE_H_ */

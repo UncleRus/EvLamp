@@ -168,15 +168,16 @@ EvLamp provides a simple API based on HTTP GET and POST requests containing JSON
 {
   "block_width": <Integer, single block (LED matrix) width (number of columns), 8..128>,
   "block_height": <Integer, single block (LED matrix) height (number of rows), 8..128>,
-  "h_blocks": <Integer, number of blocks horizontally>,
-  "v_blocks": <Integer, number of blocks vertically>,
+  "horizontal_blocks_count": <Integer, number of blocks horizontally>,
+  "vertical_blocks_count": <Integer, number of blocks vertically>,
   "type": <Integer, Type of LEDs. 0 - WS2812, 1 - SK6812, 2 - APA106, 3 - SM16703>,
+  "surface_rotation": <Integer, Rotation of the whole surface clockwise: 0 - none, 1 - 90°, 2 - 180°, 3 - 270°>,
   "current_limit": <Integer, Approximate limit of current consumed by all LEDs in milliamps.
                    The larger this value, the higher the maximum brightness.>,
 }
 ```
 
-*Note: The total number of blocks (h_blocks * v_blocks) should not be more than 8*
+*Note: The total number of blocks (horizontal_blocks_count * vertical_blocks_count) should not be more than 8*
 
 **Example**
 
@@ -186,9 +187,10 @@ Single 16x16 WS2812B matrix:
 {
   "block_width": 16,
   "block_height": 16,
-  "h_blocks": 1,
-  "v_blocks": 1,
+  "horizontal_blocks_count": 1,
+  "vertical_blocks_count": 1,
   "type": 0,
+  "surface_rotation": 0,
   "current_limit": 5000
 }
 ```
@@ -205,9 +207,10 @@ Single 16x16 WS2812B matrix:
 {
   "block_width": <Integer, single block (LED matrix) width (number of columns), 8..128>,
   "block_height": <Integer, single block (LED matrix) height (number of rows), 8..128>,
-  "h_blocks": <Integer, number of blocks horizontally>,
-  "v_blocks": <Integer, number of blocks vertically>,
+  "horizontal_blocks_count": <Integer, number of blocks horizontally>,
+  "vertical_blocks_count": <Integer, number of blocks vertically>,
   "type": <Integer, Type of LEDs. 0 - WS2812, 1 - SK6812, 2 - APA106, 3 - SM16703>,
+  "surface_rotation": <Integer, Rotation of the whole surface clockwise: 0 - none, 1 - 90°, 2 - 180°, 3 - 270°>,
   "current_limit": <Integer, Approximate limit of current consumed by all LEDs in milliamps.
                    The larger this value, the higher the maximum brightness.>,
 }
@@ -271,7 +274,8 @@ No response, device just reboots.
   "on": <Boolean, true - Lamp is on, false - Lamp is off>,
   "effect": <Integer, Current effect ID, 0-based>,
   "brightness": <Integer, LED matrix brightness, 0..255>,
-  "fps": <Integer, Frames per seconds, 0..120>
+  "fps": <Integer, Frames per seconds, 1..120>,
+  "fps_limit": <Integer, Maximum FPS supported by the current block size>
 }
 ```
 
@@ -290,7 +294,7 @@ With this function you can switch LEDs on and off, change current effect, bright
   "on": <Boolean, true - Lamp is on, false - Lamp is off>,
   "effect": <Integer, Selected effect ID, 0-based>,
   "brightness": <Integer, LED matrix brightness, 0..255>,
-  "fps": <Integer, Frames per seconds, 0..120>
+  "fps": <Integer, Frames per seconds, 1..120, higher values are limited to fps_limit>
 }
 ```
 

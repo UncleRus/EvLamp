@@ -11,7 +11,7 @@ static httpd_handle_t server = NULL;
 #define DECLARE_EMBED_HANDLER(NAME, URI, CT) \
     esp_err_t get_##NAME(httpd_req_t *req) { \
         httpd_resp_set_type(req, CT); \
-        return httpd_resp_sendstr(req, embed_##NAME); \
+        return httpd_resp_send(req, embed_##NAME, embed_##NAME##_end - embed_##NAME); \
     } \
     static const httpd_uri_t route_get_##NAME = { .uri = (URI), .method = HTTP_GET, .handler = get_##NAME }
 
@@ -21,6 +21,8 @@ static httpd_handle_t server = NULL;
 DECLARE_EMBED_HANDLER(jquery_js, "/jquery.js", "text/javascript");
 DECLARE_EMBED_HANDLER(styles_css, "/styles.css", "text/css");
 DECLARE_EMBED_HANDLER(index_html, "/index.html", "text/html");
+DECLARE_EMBED_HANDLER(favicon_svg, "/favicon.svg", "image/svg+xml");
+DECLARE_EMBED_HANDLER(favicon_ico, "/favicon.ico", "image/x-icon");
 static const httpd_uri_t route_get_root = { .uri = "/", .method = HTTP_GET, .handler = get_index_html };
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -36,6 +38,8 @@ static esp_err_t init()
     CHECK(httpd_register_uri_handler(server, &route_get_styles_css));
     CHECK(httpd_register_uri_handler(server, &route_get_index_html));
     CHECK(httpd_register_uri_handler(server, &route_get_root));
+    CHECK(httpd_register_uri_handler(server, &route_get_favicon_svg));
+    CHECK(httpd_register_uri_handler(server, &route_get_favicon_ico));
 
     return ESP_OK;
 }
