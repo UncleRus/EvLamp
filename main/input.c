@@ -13,7 +13,10 @@ static button_handle_t buttons[INPUT_BTN_MAX] = { 0 };
 
 static void callback(const button_event_t *event, void *ctx)
 {
-    bus_send_event(event_types[event->type], &ctx, sizeof(ctx));
+    // the button library calls this from the esp_timer task, so it must not wait
+    esp_err_t res = bus_post_event(event_types[event->type], &ctx, sizeof(ctx));
+    if (res != ESP_OK)
+        ESP_LOGW(TAG, "Event queue is full, button event %d dropped", event_types[event->type]);
 }
 
 static esp_err_t create_button(size_t id, gpio_num_t gpio, uint8_t pressed_level,

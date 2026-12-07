@@ -66,7 +66,7 @@ typedef enum {
 ////////////////////////////////////////////////////////////////////////////////
 /// Bus
 
-#define BUS_QUEUE_LEN 5
+#define BUS_QUEUE_LEN 10
 #define BUS_TIMEOUT_MS 500
 #define BUS_EVENT_DATA_SIZE 64
 
