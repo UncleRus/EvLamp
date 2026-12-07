@@ -409,6 +409,12 @@ static bool should_switch(uint32_t time_cs)
             && (int32_t) (time_cs - next_switch_time) >= 0;
 }
 
+void effect_gif_release(void)
+{
+    release_gif();
+    gif_info = NULL;
+}
+
 esp_err_t effect_gif_prepare(framebuffer_t *fb)
 {
     effect_gif_reload_list();

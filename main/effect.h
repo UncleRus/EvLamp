@@ -23,6 +23,14 @@ typedef enum {
         .params = effect_ ##CODE## _params, \
         .params_count = sizeof(effect_ ##CODE## _params) / sizeof(effect_param_t) }
 
+#define DECL_EFFECT_FULL_R(CODE, NAME) { \
+        .name = NAME, \
+        .prepare = effect_ ##CODE## _prepare, \
+        .release = effect_ ##CODE## _release, \
+        .run = effect_ ##CODE## _run, \
+        .params = effect_ ##CODE## _params, \
+        .params_count = sizeof(effect_ ##CODE## _params) / sizeof(effect_param_t) }
+
 #define DECL_EFFECT_SHORT(CODE, NAME) { \
         .name = NAME, \
         .prepare = NULL, \
@@ -37,12 +45,16 @@ typedef struct
 } effect_param_t;
 
 typedef esp_err_t (*effect_prepare_cb)(framebuffer_t *fb);
+typedef void (*effect_release_cb)(void);
 typedef esp_err_t (*effect_run_cb)(framebuffer_t *fb);
 
 typedef struct
 {
     char name[32];
     effect_prepare_cb prepare;
+    // Frees the resources allocated by prepare(). Called when another effect
+    // takes over; may be NULL.
+    effect_release_cb release;
     effect_run_cb run;
     effect_param_t *params;
     size_t params_count;
