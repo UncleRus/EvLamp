@@ -50,7 +50,7 @@ EFFECT_PARAMS(gif, 1) = {
 nsgif_t *gif = NULL;
 const nsgif_info_t *gif_info;
 uint32_t next_frame_time = 0;
-size_t pos_x = 0, pos_y = 0;
+int32_t pos_x = 0, pos_y = 0;
 
 static nsgif_bitmap_t *bitmap_create(int width, int height)
 {
@@ -113,8 +113,8 @@ esp_err_t effect_gif_prepare(framebuffer_t *fb)
     gif_info = nsgif_get_info(gif);
     ESP_LOGI(TAG, "GIF frame_count=%lu, width=%lu, height=%lu", gif_info->frame_count, gif_info->width, gif_info->height);
 
-    pos_x = fb->width / 2 - gif_info->width / 2;
-    pos_y = fb->height / 2 - gif_info->height / 2;
+    pos_x = (int32_t) fb->width / 2 - (int32_t) gif_info->width / 2;
+    pos_y = (int32_t) fb->height / 2 - (int32_t) gif_info->height / 2;
 
     next_frame_time = 0;
 
@@ -158,16 +158,22 @@ esp_err_t effect_gif_run(framebuffer_t *fb)
 
     CHECK(fb_begin(fb));
 
-    for (size_t x = frame_rect.x0; x < MIN(fb->width, frame_rect.x1); x++)
-        for (size_t y = frame_rect.y0; y < MIN(fb->height, frame_rect.y1); y++)
+    for (size_t x = frame_rect.x0; x < MIN((size_t) gif_info->width, (size_t) frame_rect.x1); x++)
+        for (size_t y = frame_rect.y0; y < MIN((size_t) gif_info->height, (size_t) frame_rect.y1); y++)
         {
+            // a GIF larger than the framebuffer is cropped, not shifted away
+            int32_t dx = pos_x + (int32_t) x;
+            int32_t dy = pos_y + (int32_t) gif_info->height - 1 - (int32_t) y;
+            if (dx < 0 || dx >= (int32_t) fb->width || dy < 0 || dy >= (int32_t) fb->height)
+                continue;
+
             size_t offs = y * gif_info->width + x;
             rgb_t c = {
                 .r = frame_image[offs],
                 .g = frame_image[offs] >> 8,
                 .b = frame_image[offs] >> 16,
             };
-            fb_set_pixel_rgb(fb, pos_x + x, pos_y + fb->height - y - 1, c);
+            fb_set_pixel_rgb(fb, dx, dy, c);
         }
 
     return fb_end(fb);
