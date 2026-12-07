@@ -1064,6 +1064,7 @@ static esp_err_t post_lamp_effect(httpd_req_t *req)
 {
     const char *msg = NULL;
     cJSON *json = NULL;
+    char msg_buf[80];
 
     esp_err_t err = parse_post_json(req, &msg, &json);
     if (err != ESP_OK)
@@ -1098,6 +1099,15 @@ static esp_err_t post_lamp_effect(httpd_req_t *req)
         goto exit;
     }
 
+    if (effects[effect].params_count > EFFECT_PARAMS_MAX)
+    {
+        err = ESP_ERR_INVALID_STATE;
+        msg = "Effect has too many parameters";
+        goto exit;
+    }
+
+    uint8_t values[EFFECT_PARAMS_MAX];
+
     for (size_t p = 0; p < effects[effect].params_count; p++)
     {
         cJSON *item = cJSON_GetArrayItem(params, (int)p);
@@ -1107,12 +1117,27 @@ static esp_err_t post_lamp_effect(httpd_req_t *req)
             msg = "Invalid JSON, parameter value must be numeric";
             goto exit;
         }
-        err = effect_param_set(effect, p, (uint8_t)cJSON_GetNumberValue(item));
-        if (err != ESP_OK)
+
+        values[p] = (uint8_t)cJSON_GetNumberValue(item);
+
+        if (values[p] < effects[effect].params[p].min || values[p] > effects[effect].params[p].max)
         {
-            msg = "Error set parameter";
+            snprintf(msg_buf, sizeof(msg_buf), "Parameter `%s` must be %d..%d",
+                    effects[effect].params[p].name, effects[effect].params[p].min,
+                    effects[effect].params[p].max);
+            err = ESP_ERR_INVALID_ARG;
+            msg = msg_buf;
             goto exit;
         }
+    }
+
+    // The whole set goes in at once, so the effect is restarted once and never
+    // sees a mix of old and new parameters.
+    err = effect_params_set(effect, values, effects[effect].params_count);
+    if (err != ESP_OK)
+    {
+        msg = "Error set parameter";
+        goto exit;
     }
 
 exit:
