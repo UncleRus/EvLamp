@@ -1,6 +1,7 @@
 #include "surface.h"
 #include <framebuffer.h>
 #include <led_strip.h>
+#include <driver/gpio.h>
 #include <soc/soc.h>
 #include <soc/soc_caps.h>
 #include "settings.h"
@@ -80,23 +81,32 @@ static inline esp_err_t flush_strips()
 {
     // Start transmission on all channels first, then wait for the last one:
     // the strips are refreshed in parallel instead of one after another.
-    size_t started = 0;
+    // Blocks whose GPIO is not available on the target have no strip at all and
+    // are skipped.
+    size_t started[MAX_SURFACE_BLOCKS];
+    size_t started_count = 0;
     esp_err_t res = ESP_OK;
 
-    for (; started < num_blocks; started++)
+    for (size_t i = 0; i < num_blocks; i++)
     {
-        esp_err_t err = led_strip_refresh_async(block_strips[started]);
+        if (!block_strips[i])
+            continue;
+
+        esp_err_t err = led_strip_refresh_async(block_strips[i]);
         if (err != ESP_OK)
         {
-            ESP_LOGE(TAG, "Could not start refresh of block %d: %s", (int)started, esp_err_to_name(err));
+            ESP_LOGE(TAG, "Could not start refresh of block %d: %s", (int)i, esp_err_to_name(err));
             if (res == ESP_OK)
                 res = err;
-            break;
+            continue;
         }
+        started[started_count++] = i;
     }
 
-    for (size_t i = 0; i < started; i++)
+    for (size_t k = 0; k < started_count; k++)
     {
+        size_t i = started[k];
+
         esp_err_t err = led_strip_refresh_async_done(block_strips[i]);
         if (err != ESP_OK)
         {
@@ -180,6 +190,13 @@ static void surface_task(void *arg)
 {
     for (size_t i = 0; i < num_blocks; i++)
     {
+        if (!GPIO_IS_VALID_OUTPUT_GPIO(rmt_gpio[i]))
+        {
+            ESP_LOGE(TAG, "GPIO %d of block %d is not available on this target, block disabled",
+                rmt_gpio[i], (int)i);
+            continue;
+        }
+
         ESP_LOGI(TAG, "Block %d LED strip config: %dx%d, GPIO = %d, type = %d", (int)i,
             (int)block_width, (int)block_height, rmt_gpio[i], led_type);
         ESP_ERROR_CHECK(strip_init(&block_strips[i], i,

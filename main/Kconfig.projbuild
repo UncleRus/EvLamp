@@ -138,11 +138,13 @@ menu "*** EvLamp configuration ***"
 				config EL_MATRIX_GPIO_6
 					int "GPIO output for block (LED matrix) 6"
 					range 0 39
+					default 21 if IDF_TARGET_ESP32S3
 					default 22
 
 				config EL_MATRIX_GPIO_7
 					int "GPIO output for block (LED matrix) 7"
 					range 0 39
+					default 18 if IDF_TARGET_ESP32S3
 					default 23
 
 			endmenu
@@ -210,16 +212,19 @@ menu "*** EvLamp configuration ***"
 			config EL_BUTTON_MAIN_GPIO
 				int "'Main' button GPIO pin"
 				range 0 39
+				default 12 if IDF_TARGET_ESP32S3
 				default 25
-			
+
 			config EL_BUTTON_UP_GPIO
 				int "'Up' button GPIO pin"
 				range 0 39
+				default 13 if IDF_TARGET_ESP32S3
 				default 26
 
 			config EL_BUTTON_DOWN_GPIO
 				int "'Down' button GPIO pin"
 				range 0 39
+				default 14 if IDF_TARGET_ESP32S3
 				default 27
 
 			config EL_BUTTON_RESET_GPIO
