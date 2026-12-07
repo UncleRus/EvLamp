@@ -92,6 +92,12 @@ static bool sys_settings_fix_leds()
         sys_settings.leds.surface_rotation = sys_defaults.leds.surface_rotation;
         fixed = true;
     }
+    if (sys_settings.leds.current_limit < 1 ||
+        sys_settings.leds.current_limit > CONFIG_EL_MATRIX_MAX_CURRENT)
+    {
+        sys_settings.leds.current_limit = sys_defaults.leds.current_limit;
+        fixed = true;
+    }
 
     return fixed;
 }

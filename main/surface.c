@@ -294,8 +294,11 @@ esp_err_t surface_init()
         return ESP_ERR_INVALID_STATE;
     }
 
-    int max_brightness = (int)(((float)sys_settings.leds.current_limit / (float)(block_leds * num_blocks)) / (float)CONFIG_EL_SINGLE_LED_CURRENT_MA * 256.0f);
-    strip_brightness = max_brightness > 255 ? 255 : max_brightness;
+    float max_brightness = ((float)sys_settings.leds.current_limit / (float)(block_leds * num_blocks)) /
+        (float)CONFIG_EL_SINGLE_LED_CURRENT_MA * 256.0f;
+    if (max_brightness > 255.0f)
+        max_brightness = 255.0f;
+    strip_brightness = max_brightness < 1.0f ? 1 : (uint8_t)max_brightness;
     ESP_LOGI(TAG, "Maximal LED brightness: %d", strip_brightness);
 
     matrix_width = horizontal_blocks_count * block_width;
