@@ -184,10 +184,12 @@ esp_err_t settings_init()
     esp_err_t res = nvs_flash_init();
     if (res == ESP_ERR_NVS_NO_FREE_PAGES || res == ESP_ERR_NVS_NEW_VERSION_FOUND)
     {
+        ESP_LOGW(TAG, "NVS is unusable (%s), erasing it", esp_err_to_name(res));
         CHECK_LOGE(nvs_flash_erase(), "Could not erase NVS flash");
         CHECK_LOGE(nvs_flash_init(), "Could not init NVS flash");
         CHECK_LOGE(sys_settings_reset(), "Could not reset system settings");
         CHECK_LOGE(vol_settings_reset(), "Could not reset volatile settings");
+        res = ESP_OK;
     }
     return res;
 }
