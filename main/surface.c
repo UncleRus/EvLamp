@@ -417,6 +417,8 @@ esp_err_t surface_set_effect(size_t num)
 {
     CHECK_ARG(num < effects_count);
 
+    size_t previous = vol_settings.effect;
+
     esp_err_t res = surface_stop();
     if (res != ESP_OK)
     {
@@ -426,6 +428,11 @@ esp_err_t surface_set_effect(size_t num)
 
         return res;
     }
+
+    // the previous effect is not going to be called again, so let it free its
+    // buffers (the GIF effect keeps a file copy and a decoded frame in memory)
+    if (previous < effects_count && effects[previous].release)
+        effects[previous].release();
 
     vol_settings.effect = num;
     if (vol_settings_save() != ESP_OK)

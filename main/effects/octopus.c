@@ -69,6 +69,15 @@ esp_err_t effect_octopus_run(framebuffer_t *fb)
 {
     CHECK(fb_begin(fb));
 
+    // prepare() refused the framebuffer (odd size) or could not allocate the map;
+    // the surface keeps the animation running, so draw an empty frame instead of
+    // dereferencing NULL
+    if (!map)
+    {
+        fb_clear(fb);
+        return fb_end(fb);
+    }
+
     t += PARAM_VAL(octopus, P_SPEED);
 
     for (size_t x = 0; x < fb->width; x++)

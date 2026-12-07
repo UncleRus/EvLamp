@@ -40,7 +40,7 @@ menu "*** EvLamp configuration ***"
 	
 			config EL_WIFI_AP_CHANNEL
 				int "Channel"
-				range 0 13
+				range 0 11
 				default 6
 
 		endmenu

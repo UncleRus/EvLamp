@@ -49,9 +49,10 @@ static void sparks(framebuffer_t *fb)
 
     for (int i = 0; i < fb->width - 1; i++)
     {
-        uint8_t fx = random8_between(i * 2, (fb->width - 1) * 4 - i * 2);
-        rgb_t c;
-        fb_get_pixel_rgb(fb, fx / 4, i, &c);
+        uint16_t fx = random16_between(i * 2, (fb->width - 1) * 4 - i * 2);
+        rgb_t c = {0};
+        if (fb_get_pixel_rgb(fb, fx / 4, i, &c) != ESP_OK)
+            continue;
         if (rgb_is_zero(c))
             fb_set_pixelf_hsv(fb, (float)fx / 4, i, hsv_from_values(random8(), 255, 255));
     }

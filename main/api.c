@@ -433,7 +433,7 @@ static esp_err_t post_settings_wifi(httpd_req_t *req)
         goto exit;
     }
     uint32_t ap_channel_value = 0;
-    err = read_uint(ap_channel_item, "Item `ap.channel`", 1, 32, &ap_channel_value, msg_buf, sizeof(msg_buf));
+    err = read_uint(ap_channel_item, "Item `ap.channel`", WIFI_AP_CHANNEL_AUTO, WIFI_AP_CHANNEL_MAX, &ap_channel_value, msg_buf, sizeof(msg_buf));
     if (err != ESP_OK)
     {
         msg = msg_buf;
