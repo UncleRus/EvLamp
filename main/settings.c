@@ -13,7 +13,7 @@ static const char *OPT_SETTINGS = "settings";
 system_settings_t sys_settings = { 0 };
 volatile_settings_t vol_settings = { 0 };
 
-static system_settings_t sys_defaults = {
+static const system_settings_t sys_defaults = {
     .wifi = {
         .mode = DEFAULT_WIFI_MODE,
         .ip = {
