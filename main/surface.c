@@ -8,8 +8,8 @@
 #include "effect.h"
 
 #define FRAME_TICKS (pdMS_TO_TICKS(1000 / vol_settings.fps))
-#define BIT_READY   BIT(0)
-#define BIT_PLAYING BIT(1)
+#define BIT_READY     BIT(0)
+#define BIT_PLAYING   BIT(1)
 
 static const int rmt_gpio[MAX_SURFACE_BLOCKS] = {
     CONFIG_EL_MATRIX_GPIO_0,
@@ -29,6 +29,7 @@ static size_t num_blocks, num_leds, fb_width, fb_height, matrix_width, matrix_he
 static surface_rotation_t surface_rotation;
 static framebuffer_t framebuffer;
 static EventGroupHandle_t state;
+static SemaphoreHandle_t frame_lock;
 static uint8_t strip_brightness = 255;
 
 static inline rgb_t get_fb_pixel(framebuffer_t *fb, size_t x, size_t y)
@@ -218,6 +219,16 @@ static void surface_task(void *arg)
 
         TickType_t last_wake_time = xTaskGetTickCount();
 
+        // the frame lock excludes the pause from a frame in progress
+        xSemaphoreTake(frame_lock, portMAX_DELAY);
+
+        // the pause could arrive between the wait above and this point
+        if (!surface_is_playing())
+        {
+            xSemaphoreGive(frame_lock);
+            continue;
+        }
+
         esp_err_t res = effects[vol_settings.effect].run(&framebuffer);
         if (res == ESP_OK)
         {
@@ -226,6 +237,8 @@ static void surface_task(void *arg)
                 ESP_LOGW(TAG, "Frame rendering error %d (%s)", res, esp_err_to_name(res));
         } else
             ESP_LOGW(TAG, "Effect run error %d (%s)", res, esp_err_to_name(res));
+
+        xSemaphoreGive(frame_lock);
 
         vTaskDelayUntil(&last_wake_time, FRAME_TICKS);
     }
@@ -239,6 +252,13 @@ esp_err_t surface_init()
     if (!state)
     {
         ESP_LOGE(TAG, "Could not create surface event group");
+        return ESP_ERR_NO_MEM;
+    }
+
+    frame_lock = xSemaphoreCreateMutex();
+    if (!frame_lock)
+    {
+        ESP_LOGE(TAG, "Could not create frame lock");
         return ESP_ERR_NO_MEM;
     }
     block_width = sys_settings.leds.block_width;
@@ -328,10 +348,16 @@ esp_err_t surface_prepare_effect(size_t effect)
         return ESP_OK;
 
     CHECK(surface_pause());
-    CHECK(effects[effect].prepare(&framebuffer));
+
+    esp_err_t res = effects[effect].prepare(&framebuffer);
+    if (res != ESP_OK)
+        ESP_LOGE(TAG, "Could not prepare effect '%s' (%d): %s",
+                effects[effect].name, (int)effect, esp_err_to_name(res));
+
+    // the animation must not stay paused if the effect failed to prepare
     CHECK(surface_play());
 
-    return ESP_OK;
+    return res;
 }
 
 esp_err_t surface_pause()
@@ -340,7 +366,18 @@ esp_err_t surface_pause()
         return ESP_OK;
 
     xEventGroupClearBits(state, BIT_PLAYING);
-    vTaskDelay(FRAME_TICKS + 1);
+
+    // wait for the frame in progress to finish instead of guessing its duration,
+    // the render task holds the frame lock while it draws and displays a frame
+    if (xSemaphoreTake(frame_lock, FRAME_TICKS + pdMS_TO_TICKS(1000)) != pdTRUE)
+    {
+        ESP_LOGW(TAG, "Could not pause animation: a frame is still being rendered");
+        xEventGroupSetBits(state, BIT_PLAYING);
+
+        return ESP_ERR_TIMEOUT;
+    }
+
+    xSemaphoreGive(frame_lock);
 
     ESP_LOGI(TAG, "Animation paused");
 
@@ -377,14 +414,32 @@ esp_err_t surface_set_effect(size_t num)
 {
     CHECK_ARG(num < effects_count);
 
-    CHECK(surface_stop());
+    esp_err_t res = surface_stop();
+    if (res != ESP_OK)
+    {
+        ESP_LOGE(TAG, "Could not stop animation before switching effect: %s", esp_err_to_name(res));
+        // surface_stop() clears the playing bit first, so never leave it cleared
+        CHECK(surface_play());
+
+        return res;
+    }
 
     vol_settings.effect = num;
     if (vol_settings_save() != ESP_OK)
         ESP_LOGW(TAG, "Could not save volatile settings");
 
     if (effects[num].prepare)
-        CHECK(effects[num].prepare(&framebuffer));
+    {
+        res = effects[num].prepare(&framebuffer);
+        if (res != ESP_OK)
+        {
+            ESP_LOGE(TAG, "Could not prepare effect '%s' (%d): %s",
+                    effects[num].name, (int)num, esp_err_to_name(res));
+            CHECK(surface_play());
+
+            return res;
+        }
+    }
 
     CHECK(surface_play());
 
