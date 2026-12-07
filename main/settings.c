@@ -164,13 +164,24 @@ static esp_err_t storage_save(const char *storage_name, const void *source, size
     ESP_LOGD(TAG, "Saving settings to '%s'...", storage_name);
 
     nvs_handle_t nvs;
-    CHECK_LOGE(nvs_open(storage_name, NVS_READWRITE, &nvs),
-            "Could not open NVS to write");
-    CHECK_LOGE(nvs_set_u32(nvs, OPT_MAGIC, SETTINGS_MAGIC),
-            "Error writing NVS magic");
-    CHECK_LOGE(nvs_set_blob(nvs, OPT_SETTINGS, source, size),
-            "Error writing NVS settings");
+    esp_err_t res = nvs_open(storage_name, NVS_READWRITE, &nvs);
+    if (res != ESP_OK)
+    {
+        ESP_LOGE(TAG, "Could not open NVS to write: %s", esp_err_to_name(res));
+        return res;
+    }
+
+    res = nvs_set_u32(nvs, OPT_MAGIC, SETTINGS_MAGIC);
+    if (res == ESP_OK)
+        res = nvs_set_blob(nvs, OPT_SETTINGS, source, size);
+
     nvs_close(nvs);
+
+    if (res != ESP_OK)
+    {
+        ESP_LOGE(TAG, "Error writing NVS settings: %s", esp_err_to_name(res));
+        return res;
+    }
 
     ESP_LOGD(TAG, "Settings saved to '%s'", storage_name);
 
