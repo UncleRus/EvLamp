@@ -9,7 +9,6 @@
 static esp_err_t respond_json(httpd_req_t *req, cJSON *resp)
 {
     httpd_resp_set_type(req, "application/json");
-    httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
 
     char *txt = cJSON_Print(resp);
     esp_err_t res = httpd_resp_sendstr(req, txt);
@@ -47,6 +46,40 @@ static cJSON *effect_params_json(size_t effect)
     return params;
 }
 
+// Rejects requests sent by other sites (CSRF) and requests without a JSON body.
+// A browser always adds `Origin` to cross-origin POST requests, so a mismatch
+// with `Host` means the request was not made by our own web UI.
+static esp_err_t check_request(httpd_req_t *req, const char **msg)
+{
+    *msg = NULL;
+
+    char origin[64];
+    if (httpd_req_get_hdr_value_str(req, "Origin", origin, sizeof(origin)) == ESP_OK)
+    {
+        const char *origin_host = strstr(origin, "://");
+        origin_host = origin_host ? origin_host + 3 : origin;
+
+        char host[64];
+        if (httpd_req_get_hdr_value_str(req, "Host", host, sizeof(host)) != ESP_OK
+            || strcmp(origin_host, host))
+        {
+            *msg = "Cross-origin requests are not allowed";
+            return ESP_ERR_INVALID_ARG;
+        }
+    }
+
+    // Cross-origin JSON requests need a CORS preflight, which we never approve
+    char type[40];
+    if (httpd_req_get_hdr_value_str(req, "Content-Type", type, sizeof(type)) != ESP_OK
+        || strncmp(type, "application/json", sizeof("application/json") - 1))
+    {
+        *msg = "Content-Type must be application/json";
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    return ESP_OK;
+}
+
 static esp_err_t parse_post_json(httpd_req_t *req, const char **msg, cJSON **json)
 {
     *msg = NULL;
@@ -54,6 +87,10 @@ static esp_err_t parse_post_json(httpd_req_t *req, const char **msg, cJSON **jso
     esp_err_t err = ESP_OK;
 
     char *buf = NULL;
+
+    err = check_request(req, msg);
+    if (err != ESP_OK)
+        goto exit;
 
     if (!req->content_len)
     {
@@ -122,18 +159,23 @@ static const httpd_uri_t route_get_info = {
 
 ////////////////////////////////////////////////////////////////////////////////
 
-static esp_err_t get_settings_reset(httpd_req_t *req)
+static esp_err_t post_settings_reset(httpd_req_t *req)
 {
-    esp_err_t res = sys_settings_reset();
+    const char *msg = NULL;
+    esp_err_t res = check_request(req, &msg);
+    if (res != ESP_OK)
+        return respond_api(req, res, msg);
+
+    res = sys_settings_reset();
     if (res == ESP_OK)
         res = vol_settings_reset();
     return respond_api(req, res, res == ESP_OK ? "Reboot to apply" : NULL);
 }
 
-static const httpd_uri_t route_get_settings_reset = {
+static const httpd_uri_t route_post_settings_reset = {
     .uri = "/api/settings/reset",
-    .method = HTTP_GET,
-    .handler = get_settings_reset
+    .method = HTTP_POST,
+    .handler = post_settings_reset
 };
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -155,12 +197,12 @@ static esp_err_t get_settings_wifi(httpd_req_t *req)
     cJSON_AddItemToObject(res, "ap", ap);
     cJSON_AddStringToObject(ap, "ssid", (char *)sys_settings.wifi.ap.ssid);
     cJSON_AddNumberToObject(ap, "channel", sys_settings.wifi.ap.channel);
-    cJSON_AddStringToObject(ap, "password", (char *)sys_settings.wifi.ap.password);
+    cJSON_AddBoolToObject(ap, "password_set", sys_settings.wifi.ap.password[0] != 0);
 
     cJSON *sta = cJSON_CreateObject();
     cJSON_AddItemToObject(res, "sta", sta);
     cJSON_AddStringToObject(sta, "ssid", (char *)sys_settings.wifi.sta.ssid);
-    cJSON_AddStringToObject(sta, "password", (char *)sys_settings.wifi.sta.password);
+    cJSON_AddBoolToObject(sta, "password_set", sys_settings.wifi.sta.password[0] != 0);
 
     return respond_json(req, res);
 }
@@ -255,7 +297,7 @@ static esp_err_t post_settings_wifi(httpd_req_t *req)
         goto exit;
     }
     cJSON *ap_password_item = cJSON_GetObjectItem(ap, "password");
-    if (!cJSON_IsString(ap_password_item))
+    if (ap_password_item && !cJSON_IsString(ap_password_item))
     {
         msg = "Item `ap.password` not found or invalid";
         err = ESP_ERR_INVALID_ARG;
@@ -277,7 +319,7 @@ static esp_err_t post_settings_wifi(httpd_req_t *req)
         goto exit;
     }
     cJSON *sta_password_item = cJSON_GetObjectItem(sta, "password");
-    if (!cJSON_IsString(sta_password_item))
+    if (sta_password_item && !cJSON_IsString(sta_password_item))
     {
         msg = "Item `sta.password` not found or invalid";
         err = ESP_ERR_INVALID_ARG;
@@ -306,14 +348,18 @@ static esp_err_t post_settings_wifi(httpd_req_t *req)
         err = ESP_ERR_INVALID_ARG;
         goto exit;
     }
-    const char *ap_password = cJSON_GetStringValue(ap_password_item);
-    len = strlen(ap_password);
-    // WPA2 passphrase is 8..63 characters, an empty password makes an open network
-    if (len && (len < 8 || len >= sizeof(sys_settings.wifi.ap.password)))
+    // An omitted password keeps the saved one, an empty string makes an open network
+    const char *ap_password = ap_password_item ? cJSON_GetStringValue(ap_password_item) : NULL;
+    if (ap_password)
     {
-        msg = "ap.password must be empty or 8..63 characters";
-        err = ESP_ERR_INVALID_ARG;
-        goto exit;
+        len = strlen(ap_password);
+        // WPA2 passphrase is 8..63 characters
+        if (len && (len < 8 || len >= sizeof(sys_settings.wifi.ap.password)))
+        {
+            msg = "ap.password must be empty or 8..63 characters";
+            err = ESP_ERR_INVALID_ARG;
+            goto exit;
+        }
     }
     const char *sta_ssid = cJSON_GetStringValue(sta_ssid_item);
     len = strlen(sta_ssid);
@@ -323,14 +369,18 @@ static esp_err_t post_settings_wifi(httpd_req_t *req)
         err = ESP_ERR_INVALID_ARG;
         goto exit;
     }
-    const char *sta_password = cJSON_GetStringValue(sta_password_item);
-    len = strlen(sta_password);
-    // WPA2 passphrase is 8..63 characters, an empty password makes an open network
-    if (len && (len < 8 || len >= sizeof(sys_settings.wifi.sta.password)))
+    // An omitted password keeps the saved one, an empty string makes an open network
+    const char *sta_password = sta_password_item ? cJSON_GetStringValue(sta_password_item) : NULL;
+    if (sta_password)
     {
-        msg = "sta.password must be empty or 8..63 characters";
-        err = ESP_ERR_INVALID_ARG;
-        goto exit;
+        len = strlen(sta_password);
+        // WPA2 passphrase is 8..63 characters
+        if (len && (len < 8 || len >= sizeof(sys_settings.wifi.sta.password)))
+        {
+            msg = "sta.password must be empty or 8..63 characters";
+            err = ESP_ERR_INVALID_ARG;
+            goto exit;
+        }
     }
 
     sys_settings.wifi.mode = mode;
@@ -342,13 +392,19 @@ static esp_err_t post_settings_wifi(httpd_req_t *req)
     strncpy(sys_settings.wifi.ip.dns, cJSON_GetStringValue(ip_dns_item), sizeof(sys_settings.wifi.ip.dns) - 1);
     sys_settings.wifi.ap.channel = ap_channel;
     memset(sys_settings.wifi.ap.ssid, 0, sizeof(sys_settings.wifi.ap.ssid));
-    memset(sys_settings.wifi.ap.password, 0, sizeof(sys_settings.wifi.ap.password));
     memset(sys_settings.wifi.sta.ssid, 0, sizeof(sys_settings.wifi.sta.ssid));
-    memset(sys_settings.wifi.sta.password, 0, sizeof(sys_settings.wifi.sta.password));
     strncpy((char *)sys_settings.wifi.ap.ssid, ap_ssid, sizeof(sys_settings.wifi.ap.ssid) - 1);
-    strncpy((char *)sys_settings.wifi.ap.password, ap_password, sizeof(sys_settings.wifi.ap.password) - 1);
     strncpy((char *)sys_settings.wifi.sta.ssid, sta_ssid, sizeof(sys_settings.wifi.sta.ssid) - 1);
-    strncpy((char *)sys_settings.wifi.sta.password, sta_password, sizeof(sys_settings.wifi.sta.password) - 1);
+    if (ap_password)
+    {
+        memset(sys_settings.wifi.ap.password, 0, sizeof(sys_settings.wifi.ap.password));
+        strncpy((char *)sys_settings.wifi.ap.password, ap_password, sizeof(sys_settings.wifi.ap.password) - 1);
+    }
+    if (sta_password)
+    {
+        memset(sys_settings.wifi.sta.password, 0, sizeof(sys_settings.wifi.sta.password));
+        strncpy((char *)sys_settings.wifi.sta.password, sta_password, sizeof(sys_settings.wifi.sta.password) - 1);
+    }
 
     err = sys_settings_save();
     msg = err != ESP_OK
@@ -525,18 +581,22 @@ static const httpd_uri_t route_post_settings_leds = {
 
 ////////////////////////////////////////////////////////////////////////////////
 
-static esp_err_t get_reboot(httpd_req_t *req)
+static esp_err_t post_reboot(httpd_req_t *req)
 {
-    (void)req;
+    const char *msg = NULL;
+    esp_err_t res = check_request(req, &msg);
+    if (res != ESP_OK)
+        return respond_api(req, res, msg);
+
     esp_restart();
 
     return ESP_OK; // dummy
 }
 
-static const httpd_uri_t route_get_reboot = {
+static const httpd_uri_t route_post_reboot = {
     .uri = "/api/reboot",
-    .method = HTTP_GET,
-    .handler = get_reboot
+    .method = HTTP_POST,
+    .handler = post_reboot
 };
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -563,17 +623,22 @@ static const httpd_uri_t route_get_effects = {
 
 ////////////////////////////////////////////////////////////////////////////////
 
-static esp_err_t get_effects_reset(httpd_req_t *req)
+static esp_err_t post_effects_reset(httpd_req_t *req)
 {
-    esp_err_t res = effects_reset();
+    const char *msg = NULL;
+    esp_err_t res = check_request(req, &msg);
+    if (res != ESP_OK)
+        return respond_api(req, res, msg);
+
+    res = effects_reset();
     return respond_api(req, res, res == ESP_OK ?
             "Effect settings reset" : "Error resetting effects");
 }
 
-static const httpd_uri_t route_get_effects_reset = {
+static const httpd_uri_t route_post_effects_reset = {
     .uri = "/api/effects/reset",
-    .method = HTTP_GET,
-    .handler = get_effects_reset
+    .method = HTTP_POST,
+    .handler = post_effects_reset
 };
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -782,14 +847,14 @@ static const httpd_uri_t route_post_lamp_effect = {
 esp_err_t api_init(httpd_handle_t server)
 {
     CHECK(httpd_register_uri_handler(server, &route_get_info));
-    CHECK(httpd_register_uri_handler(server, &route_get_settings_reset));
+    CHECK(httpd_register_uri_handler(server, &route_post_settings_reset));
     CHECK(httpd_register_uri_handler(server, &route_get_settings_wifi));
     CHECK(httpd_register_uri_handler(server, &route_post_settings_wifi));
     CHECK(httpd_register_uri_handler(server, &route_get_settings_leds));
     CHECK(httpd_register_uri_handler(server, &route_post_settings_leds));
-    CHECK(httpd_register_uri_handler(server, &route_get_reboot));
+    CHECK(httpd_register_uri_handler(server, &route_post_reboot));
     CHECK(httpd_register_uri_handler(server, &route_get_effects));
-    CHECK(httpd_register_uri_handler(server, &route_get_effects_reset));
+    CHECK(httpd_register_uri_handler(server, &route_post_effects_reset));
     CHECK(httpd_register_uri_handler(server, &route_get_lamp_state));
     CHECK(httpd_register_uri_handler(server, &route_post_lamp_state));
     CHECK(httpd_register_uri_handler(server, &route_get_lamp_effect));

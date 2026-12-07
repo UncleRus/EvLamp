@@ -185,7 +185,11 @@
 					</div>
 					<div class="ui-widget">
 						<label for="i_wifi_ap_password">Password:</label>
-						<input type="text" id="i_wifi_ap_password" />
+						<input type="password" id="i_wifi_ap_password" placeholder="unchanged" />
+					</div>
+					<div class="ui-widget">
+						<label for="i_wifi_ap_password_clear">Open network (no password)</label>
+						<div><input type="checkbox" id="i_wifi_ap_password_clear" style="min-width: auto;"></div>
 					</div>
 				</div>
 			</fieldset>
@@ -200,7 +204,11 @@
 					</div>
 					<div class="ui-widget">
 						<label for="i_wifi_sta_password">Password:</label>
-						<input type="text" id="i_wifi_sta_password" />
+						<input type="password" id="i_wifi_sta_password" placeholder="unchanged" />
+					</div>
+					<div class="ui-widget">
+						<label for="i_wifi_sta_password_clear">Open network (no password)</label>
+						<div><input type="checkbox" id="i_wifi_sta_password_clear" style="min-width: auto;"></div>
 					</div>
 				</div>
 			</fieldset>
@@ -220,6 +228,10 @@
 					$i_wifi_ip_dhcp.change(function () {
 						$('#i_wifi_ip_ip, #i_wifi_ip_netmask, #i_wifi_ip_gateway, #i_wifi_ip_dns')
 								.prop('disabled', $i_wifi_ip_dhcp.prop('checked'));
+					});
+					$('#i_wifi_ap_password_clear, #i_wifi_sta_password_clear').change(function () {
+						$(this).closest('.card').find('input[type=password]')
+								.prop('disabled', this.checked);
 					});
 				});
 			</script>
@@ -391,6 +403,7 @@
 			$.ajax({
 				type: 'POST',
 				url: '/api/lamp/state',
+				contentType: 'application/json',
 				data: JSON.stringify(is_fps ? { fps: val } : { brightness: val }),
 				error: function(err) {
 					console.log(err);
@@ -427,6 +440,7 @@
 			$.ajax({
 				type: 'POST',
 				url: '/api/lamp/effect',
+				contentType: 'application/json',
 				data: JSON.stringify(req),
 				error: function(err) {
 					console.log(err);
@@ -483,6 +497,7 @@
 			$.ajax({
 				type: 'POST',
 				url: '/api/lamp/state',
+				contentType: 'application/json',
 				data: JSON.stringify({ effect: val }),
 				error: function(err) {
 					console.log(err);
@@ -502,6 +517,7 @@
 			$.ajax({
 				type: 'POST',
 				url: '/api/lamp/state',
+				contentType: 'application/json',
 				data: JSON.stringify({ on: this.checked }),
 				error: function(err) {
 					console.log(err);
@@ -512,6 +528,24 @@
 		
 		// post wifi
 		$('#b_wifi_save').click(function() {
+			let ap = {
+				ssid: $('#i_wifi_ap_ssid').val(),
+				channel: parseInt($('#i_wifi_ap_channel').val())
+			};
+			let sta = {
+				ssid: $('#i_wifi_sta_ssid').val()
+			};
+			// The password is never returned by the API: an empty field keeps the saved
+			// one, the checkbox sends an empty password and makes an open network
+			if ($('#i_wifi_ap_password_clear').prop('checked'))
+				ap.password = '';
+			else if ($('#i_wifi_ap_password').val())
+				ap.password = $('#i_wifi_ap_password').val();
+			if ($('#i_wifi_sta_password_clear').prop('checked'))
+				sta.password = '';
+			else if ($('#i_wifi_sta_password').val())
+				sta.password = $('#i_wifi_sta_password').val();
+
 			let data = {
 				mode: parseInt($('#i_wifi_mode').val()),
 				ip: {
@@ -521,20 +555,14 @@
 					gateway: $('#i_wifi_ip_gateway').val(),
 					dns: $('#i_wifi_ip_dns').val()
 				},
-				ap: {
-					ssid: $('#i_wifi_ap_ssid').val(),
-					channel: parseInt($('#i_wifi_ap_channel').val()),
-					password: $('#i_wifi_ap_password').val(),
-				},
-				sta: {
-					ssid: $('#i_wifi_sta_ssid').val(),
-					password: $('#i_wifi_sta_password').val(),
-				}
+				ap: ap,
+				sta: sta
 			};
 			console.log(data);
 			$.ajax({
 				type: 'POST',
 				url: '/api/settings/wifi',
+				contentType: 'application/json',
 				data: JSON.stringify(data),
 				success: function(res) {
 					console.log(res);
@@ -564,6 +592,7 @@
 			$.ajax({
 				type: 'POST',
 				url: '/api/settings/leds',
+				contentType: 'application/json',
 				data: JSON.stringify(data),
 				success: function(res) {
 					console.log(res);
@@ -623,9 +652,11 @@
 				$('#i_wifi_ip_dns').val(data.ip.dns);
 				$('#i_wifi_ap_ssid').val(data.ap.ssid);
 				$('#i_wifi_ap_channel').val(data.ap.channel);
-				$('#i_wifi_ap_password').val(data.ap.password);
+				$('#i_wifi_ap_password').val('');
+				$('#i_wifi_ap_password_clear').prop('checked', !data.ap.password_set).change();
 				$('#i_wifi_sta_ssid').val(data.sta.ssid);
-				$('#i_wifi_sta_password').val(data.sta.password);
+				$('#i_wifi_sta_password').val('');
+				$('#i_wifi_sta_password_clear').prop('checked', !data.sta.password_set).change();
 
 				$('#i_wifi_mode').change();
 				$('#i_wifi_ip_dhcp').change();
@@ -655,7 +686,12 @@
 		$('#mi_reboot').click(function() {
 			if (!confirm('Are you sure you want to reboot?'))
 				return;
-			$.getJSON('/api/reboot', function(res) {});
+			$.ajax({
+				type: 'POST',
+				url: '/api/reboot',
+				contentType: 'application/json',
+				data: '{}'
+			});
 			setTimeout(window.location.reload.bind(window.location), 3000);
 		});
 		
@@ -669,11 +705,17 @@
 				$mi_main.click();
 				return;
 			}
-			$.getJSON('/api/settings/reset', function(res) {
-				console.log(res);
-				$f_msg.prop('class', res.result !=0 ? 'msg_err' : 'msg_ok')
-					.html('<b>' + res.name + '</b>: ' + res.message);
-				$f_msg.show();
+			$.ajax({
+				type: 'POST',
+				url: '/api/settings/reset',
+				contentType: 'application/json',
+				data: '{}',
+				success: function(res) {
+					console.log(res);
+					$f_msg.prop('class', res.result !=0 ? 'msg_err' : 'msg_ok')
+						.html('<b>' + res.name + '</b>: ' + res.message);
+					$f_msg.show();
+				}
 			});
 		});
 
@@ -687,11 +729,17 @@
 				$mi_main.click();
 				return;
 			}
-			$.getJSON('/api/effects/reset', function(res) {
-				console.log(res);
-				$f_msg.prop('class', res.result !=0 ? 'msg_err' : 'msg_ok')
-					.html('<b>' + res.name + '</b>: ' + res.message);
-				$f_msg.show();
+			$.ajax({
+				type: 'POST',
+				url: '/api/effects/reset',
+				contentType: 'application/json',
+				data: '{}',
+				success: function(res) {
+					console.log(res);
+					$f_msg.prop('class', res.result !=0 ? 'msg_err' : 'msg_ok')
+						.html('<b>' + res.name + '</b>: ' + res.message);
+					$f_msg.show();
+				}
 			});
 		});
 

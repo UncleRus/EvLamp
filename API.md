@@ -2,6 +2,11 @@
 
 EvLamp provides a simple API based on HTTP GET and POST requests containing JSON data.
 
+All requests that change the state of the device are POST requests and must be sent with the
+`Content-Type: application/json` header. The server does not send CORS headers and rejects
+requests whose `Origin` header does not match the address of the device, so the API cannot be
+called from a web page hosted on another site.
+
 ---
 
 ## Contents
@@ -76,12 +81,12 @@ EvLamp provides a simple API based on HTTP GET and POST requests containing JSON
     /* Access Point settings, only makes sense in AP mode */
     "ssid": <String, SSID of Access Point>,
     "channel": <Integer, Channel number>,
-    "password": <String, Access Point WPA2 password. If empty, Access point will be in open mode>,
+    "password_set": <Boolean, true if the Access Point is password protected. The password itself is never returned>,
   },
   "sta": {
     /* Station settings, only makes sense in station mode */
     "ssid": <String, Contains the SSID of the network being connected to in station mode>,
-    "password": <String, WPA2 password>,
+    "password_set": <Boolean, true if a password of the network is saved. The password itself is never returned>,
   }
 }
 ```
@@ -101,11 +106,11 @@ EvLamp provides a simple API based on HTTP GET and POST requests containing JSON
   "ap": {
     "ssid": "EvLamp",
     "channel": 6,
-    "password": ""
+    "password_set": false
   },
   "sta": {
     "ssid": "MyHomeWiFi",
-    "password": "SuperSecret"
+    "password_set": true
   }
 }
 ```
@@ -134,12 +139,16 @@ EvLamp provides a simple API based on HTTP GET and POST requests containing JSON
     /* Access Point settings, only makes sense in AP mode */
     "ssid": <String, SSID of Access Point>,
     "channel": <Integer, Channel number>,
-    "password": <String, Access Point WPA2 password. If empty, Access point will be in open mode>,
+    "password": <String, Optional. 8..63 characters - set a new WPA2 password,
+                 empty string - remove the password, the Access Point becomes open,
+                 omitted - keep the saved password>,
   },
   "sta": {
     /* Station settings, only makes sense in station mode */
     "ssid": <String, Contains the SSID of the network being connected to in station mode>,
-    "password": <String, WPA2 password>,
+    "password": <String, Optional. 8..63 characters - set a new password,
+                 empty string - the network is open,
+                 omitted - keep the saved password>,
   }
 }
 ```
@@ -235,7 +244,9 @@ After resetting device must be rebooted.
 
 ### Request
 
-**GET** `/api/settings/reset`
+**POST** `/api/settings/reset`
+
+The request body is ignored, but the `Content-Type: application/json` header is still required:
 
 ### Response
 
@@ -253,7 +264,13 @@ After resetting device must be rebooted.
 
 ### Request
 
-**GET** `/api/reboot`
+**POST** `/api/reboot`
+
+The request body is ignored, but the `Content-Type: application/json` header is still required.
+
+```bash
+curl -X POST -H "Content-Type: application/json" -d '{}' http://192.168.4.1/api/reboot
+```
 
 ### Response
 
@@ -427,7 +444,9 @@ The parameter's index in the effect's parameter list is the parameter ID.
 
 ### Request
 
-**GET** `/api/effects/reset`
+**POST** `/api/effects/reset`
+
+The request body is ignored, but the `Content-Type: application/json` header is still required:
 
 ### Response
 
