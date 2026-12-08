@@ -8,7 +8,7 @@ Display beautiful effects on one or more matrices of NxN WS2812B/SK6812/APA106/S
 
 ### Features
 
-- 34 very beautiful effects from different authors, each with set of parameters
+- 35 very beautiful effects from different authors, each with set of parameters
 - GIF effect: built-in animations plus your own GIF files uploaded from the web interface
 - WiFi connectivity in station or access point modes (support for DHCP/static IP addressing)
 - [JSON HTTP API for remote controlling](API.md)

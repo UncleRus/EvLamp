@@ -54,6 +54,7 @@ idf_component_register(
 		effects/nuclear.c
 		effects/tor3d.c
 		effects/tvstatic.c
+		effects/warp.c
 
 	EMBED_FILES
 		${EMBED}/web/jquery.js
