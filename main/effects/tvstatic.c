@@ -92,21 +92,20 @@ esp_err_t effect_tvstatic_run(framebuffer_t *fb)
 
     for (size_t y = 0; y < fb->height; y++)
     {
-        // 1 inside the bar, -1 in the darker zone behind it, 0 elsewhere
+        // The bar is wider than a row and its edges fall between rows, so the
+        // brightness is weighted by the distance to the bar centre. Without it
+        // the bar at the low speeds it mostly runs at would hop row by row.
         float d = (float) y - roll;
-        int band = 0;
-        if (d > -1.5f && d < 1.5f)
-            band = 1;
-        else if (d <= -1.5f && d > -4.0f)
-            band = -1;
+        float bright = 1.0f - fabsf(d) / 1.5f;
+        float shade = 1.0f - fabsf(d + 3.0f) / 2.5f;
+        uint8_t add = bright > 0.0f ? (uint8_t)(bright * 96.0f) : 0;
+        uint8_t sub = shade > 0.0f ? (uint8_t)(shade * 32.0f) : 0;
 
         for (size_t x = 0; x < fb->width; x++)
         {
             uint8_t v = scale8_video(random8(), noise);
-            if (band > 0)
-                v = qadd8(v, 96);
-            else if (band < 0)
-                v = qsub8(v, 32);
+            v = qadd8(v, add);
+            v = qsub8(v, sub);
             if (y == drop_row)
                 v = qsub8(v, 160);
             fb_set_pixel_rgb(fb, x, y, palette[v]);
