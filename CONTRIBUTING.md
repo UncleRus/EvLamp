@@ -14,6 +14,7 @@ people who change the code; end users need only the [README](README.md) and the
 | `files/gifs/` | Built-in GIFs that seed the storage partition on the first mount |
 | `docs/` | The GitHub Pages site source: the flasher page and the redirect |
 | `components/` | Vendored components, mostly `libnsgif` and its `esp-idf-lib` helpers |
+| `scripts/` | Build helpers, currently the generator of the settings layout hash |
 | `hardware/` | KiCad sources of the board |
 | `partitions.csv` | Flash layout: two OTA slots of 1.5 MB and a 960 KB storage partition |
 
@@ -58,11 +59,18 @@ menuconfig`. Values that matter for a fresh board:
   `WIFI_AP_CHANNEL_MAX` in `main/config.h`): the driver starts with the worldwide
   country code `01`, and it refuses channels above 11.
 
-Any change of the layout of `system_settings_t` or `volatile_settings_t` requires
-bumping `SETTINGS_MAGIC` in `main/config.h`. The magic doubles as the layout version:
-a stored blob with another magic is discarded, and the board falls back to the build
-defaults. Validation of values loaded from NVS belongs to `sys_settings_load()` and
-`vol_settings_load()`; add a `*_fix_*()` helper instead of trusting the stored data.
+`SETTINGS_MAGIC` is not a hand-written constant: `scripts/gen_settings_magic.py`
+runs on every CMake configure and hashes the declarations of `system_settings_t`
+into `build/settings_magic.h`. A change of a field, its type or its order therefore
+changes the magic by itself, an old blob is discarded and the board falls back to
+the build defaults. The volatile settings are deliberately not covered: they are
+validated and clamped on load, and a reset there costs nothing.
+
+The hash follows the layout only. When a change narrows the set of valid values
+without touching the fields (the allowed access point channel, a current limit),
+the stored value may be outside the new range with the same magic. Such cases are
+handled by the `sys_settings_fix_*()` / `vol_settings_fix_*()` helpers in
+`main/settings.c`: add one instead of trusting the stored data.
 
 ## Adding an effect
 

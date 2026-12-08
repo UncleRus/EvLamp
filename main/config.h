@@ -27,11 +27,13 @@ typedef enum {
 ////////////////////////////////////////////////////////////////////////////////
 /// Settings
 
-// The magic doubles as the settings layout version: bump it whenever
-// system_settings_t or volatile_settings_t changes its layout, so that a
-// stored blob of an older layout is discarded instead of being reinterpreted.
+// The magic doubles as the settings layout version: settings_magic.h is
+// generated from the declarations of system_settings_t, so a stored blob of an
+// older layout is discarded instead of being reinterpreted.
 // A mismatch resets the settings to the build defaults (including Wi-Fi ones).
-#define SETTINGS_MAGIC 0xbeef001a
+// Constraints that change without touching the layout (an allowed channel
+// range, for example) are handled by the checks in settings.c.
+#include "settings_magic.h"
 
 #ifdef CONFIG_EL_WIFI_MODE_AP
     #define DEFAULT_WIFI_MODE WIFI_MODE_AP

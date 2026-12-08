@@ -1,7 +1,26 @@
 set(EMBED ../files)
 
+# The magic stored next to the settings blob is a hash of the layout of
+# system_settings_t: a blob written by a build with different structures is
+# discarded instead of being reinterpreted. The header is regenerated on every
+# configure, so changing settings.h is enough.
+set(SETTINGS_MAGIC_HEADER "${CMAKE_CURRENT_BINARY_DIR}/settings_magic.h")
+find_program(SETTINGS_PYTHON NAMES python3 python)
+if(NOT SETTINGS_PYTHON)
+	message(FATAL_ERROR "Python is required to generate ${SETTINGS_MAGIC_HEADER}")
+endif()
+execute_process(
+	COMMAND "${SETTINGS_PYTHON}" "${CMAKE_CURRENT_LIST_DIR}/../scripts/gen_settings_magic.py" "${SETTINGS_MAGIC_HEADER}"
+	WORKING_DIRECTORY "${CMAKE_CURRENT_LIST_DIR}/.."
+	RESULT_VARIABLE magic_res
+)
+if(NOT magic_res EQUAL 0)
+	message(FATAL_ERROR "Could not generate ${SETTINGS_MAGIC_HEADER}")
+endif()
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/settings.h")
+
 idf_component_register(
-	INCLUDE_DIRS .
+	INCLUDE_DIRS . ${CMAKE_CURRENT_BINARY_DIR}
 	REQUIRED_IDF_TARGETS
 		esp32
 		esp32s3
