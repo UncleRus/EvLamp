@@ -39,6 +39,7 @@
 #include "effects/octopus.h"
 #include "effects/nuclear.h"
 #include "effects/tor3d.h"
+#include "effects/tvstatic.h"
 
 const effect_descriptor_t effects[] = {
     DESCR_EFFECT_LAMP,
@@ -74,6 +75,7 @@ const effect_descriptor_t effects[] = {
     DESCR_EFFECT_OCTOPUS,
     DESCR_EFFECT_NUCLEAR,
     DESCR_EFFECT_TOR3D,
+    DESCR_EFFECT_TVSTATIC,
 };
 
 const size_t effects_count = sizeof(effects) / sizeof(effect_descriptor_t);

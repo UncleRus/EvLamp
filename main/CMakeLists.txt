@@ -53,6 +53,7 @@ idf_component_register(
 		effects/octopus.c
 		effects/nuclear.c
 		effects/tor3d.c
+		effects/tvstatic.c
 
 	EMBED_FILES
 		${EMBED}/web/jquery.js
