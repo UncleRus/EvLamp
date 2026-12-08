@@ -325,8 +325,10 @@ esp_err_t surface_init()
         horizontal_blocks_count, vertical_blocks_count, (int)num_blocks, (int)num_leds);
     ESP_LOGI(TAG, "  Matrix: %dx%d, rotation: %d degrees, framebuffer: %dx%d",
         (int)matrix_width, (int)matrix_height, (int)surface_rotation * 90, (int)fb_width, (int)fb_height);
-    ESP_LOGI(TAG, "  Current: %d mA per LED, %d mA total limit, brightness limit: %d of 255",
-        CONFIG_EL_SINGLE_LED_CURRENT_MA, (int)sys_settings.leds.current_limit, strip_brightness);
+    ESP_LOGI(TAG, "  Current: %d mA per LED, %d mA total limit", CONFIG_EL_SINGLE_LED_CURRENT_MA,
+        (int)sys_settings.leds.current_limit);
+    ESP_LOGI(TAG, "  Maximum brightness: %d of 255 (hardware cap, applied on top of the user brightness)",
+        strip_brightness);
     ESP_LOGI(TAG, "  FPS limit: %d", max_fps_for_leds(block_leds));
     ESP_LOGI(TAG, "LED block pinout:");
     for (size_t i = 0; i < num_blocks; i++)
