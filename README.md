@@ -139,7 +139,7 @@ The same images are attached to the release page. `EvLamp-<version>-<target>.bin
 image to be written at offset `0x0`:
 
 ```
-esptool.py --chip esp32 -p /dev/ttyUSB0 write_flash 0x0 EvLamp-1.1.1-esp32.bin
+esptool.py --chip esp32 -p /dev/ttyUSB0 write_flash 0x0 EvLamp-1.1.2-esp32.bin
 ```
 
 ## Troubleshooting and reporting issues
@@ -233,7 +233,7 @@ has a spare slot) or with a plain POST request:
 
 ```
 curl -X POST -H "Content-Type: application/octet-stream" \
-     --data-binary @EvLamp-1.1.1-esp32.bin http://192.168.4.1/api/ota
+     --data-binary @EvLamp-1.1.2-esp32.bin http://192.168.4.1/api/ota
 ```
 
 The image is written into the slot that is not running and the lamp restarts into it after about

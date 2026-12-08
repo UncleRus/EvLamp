@@ -1,5 +1,7 @@
 #include "ota.h"
 #include "config.h"
+#include "surface.h"
+#include "warning_image.h"
 
 #include <esp_app_format.h>
 #include <esp_ota_ops.h>
@@ -12,6 +14,13 @@
 // image, so they arrive with the first chunk and can be checked before the
 // flash is touched.
 #define OTA_PREFIX_SIZE (sizeof(esp_image_header_t) + sizeof(esp_image_segment_header_t) + sizeof(esp_app_desc_t))
+
+static void resume_animation(void)
+{
+    esp_err_t err = surface_resume();
+    if (err != ESP_OK)
+        ESP_LOGW(TAG, "Could not resume the animation: %s", esp_err_to_name(err));
+}
 
 static void restart_timer_cb(void *arg)
 {
@@ -62,6 +71,13 @@ esp_err_t ota_upload(httpd_req_t *req, const char **msg)
         *msg = "Firmware is larger than the application slot";
         return ESP_ERR_INVALID_SIZE;
     }
+
+    // The renderer cannot keep up with the HTTP server while the flash is
+    // erased and written, so the animation is replaced with a static sign before
+    // esp_ota_begin() starts erasing. A failure here must not kill the upload.
+    esp_err_t show_err = surface_show_pattern(warning_icon, 16, 16);
+    if (show_err != ESP_OK)
+        ESP_LOGW(TAG, "Could not draw the update sign: %s", esp_err_to_name(show_err));
 
     esp_ota_handle_t handle = 0;
     esp_err_t err = esp_ota_begin(part, req->content_len, &handle);
@@ -134,8 +150,7 @@ esp_err_t ota_upload(httpd_req_t *req, const char **msg)
     {
         err = ESP_ERR_INVALID_ARG;
         *msg = "The file is too short to be a firmware image";
-        esp_ota_abort(handle);
-        return err;
+        goto fail;
     }
 
     err = esp_ota_end(handle);
@@ -143,30 +158,34 @@ esp_err_t ota_upload(httpd_req_t *req, const char **msg)
     {
         *msg = err == ESP_ERR_OTA_VALIDATE_FAILED ? "The image was rejected by the bootloader"
                : "Failed to finish the firmware update";
-        return err;
+        goto out;
     }
 
     err = esp_ota_set_boot_partition(part);
     if (err != ESP_OK)
-    {
         *msg = "Could not switch the boot partition";
-        return err;
+    else
+    {
+        // Give the HTTP response a chance to leave the device before rebooting
+        const esp_timer_create_args_t targs =
+        {
+            .callback = restart_timer_cb,
+            .name = "ota_restart",
+        };
+        esp_timer_handle_t timer;
+        if (esp_timer_create(&targs, &timer) == ESP_OK)
+            esp_timer_start_once(timer, OTA_RESTART_DELAY_US);
     }
 
-    // Give the HTTP response a chance to leave the device before rebooting
-    const esp_timer_create_args_t targs =
-    {
-        .callback = restart_timer_cb,
-        .name = "ota_restart",
-    };
-    esp_timer_handle_t timer;
-    if (esp_timer_create(&targs, &timer) == ESP_OK)
-        esp_timer_start_once(timer, OTA_RESTART_DELAY_US);
+out:
+    resume_animation();
 
-    return ESP_OK;
+    return err;
 
 fail:
     free(chunk);
     esp_ota_abort(handle);
+    resume_animation();
+
     return err;
 }

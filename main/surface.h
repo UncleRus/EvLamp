@@ -2,6 +2,7 @@
 #define EVLAMP_SURFACE_H_
 
 #include "common.h"
+#include <rgb.h>
 
 esp_err_t surface_init();
 
@@ -14,6 +15,14 @@ esp_err_t surface_pause();
 esp_err_t surface_stop();
 
 esp_err_t surface_play();
+
+// Pause the animation, clear the surface and draw a static pattern centered on
+// it. The animation stays paused until surface_resume().
+esp_err_t surface_show_pattern(const rgb_t *pixels, size_t width, size_t height);
+
+// Clear the surface and, if the animation was running before
+// surface_show_pattern(), start it again.
+esp_err_t surface_resume();
 
 esp_err_t surface_set_effect(size_t num);
 

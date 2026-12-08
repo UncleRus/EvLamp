@@ -38,6 +38,7 @@ static framebuffer_t framebuffer;
 static EventGroupHandle_t state;
 static SemaphoreHandle_t frame_lock;
 static uint8_t strip_brightness = 255;
+static bool pattern_was_playing;
 
 static inline rgb_t get_fb_pixel(framebuffer_t *fb, size_t x, size_t y)
 {
@@ -429,6 +430,76 @@ esp_err_t surface_play()
 
     xEventGroupSetBits(state, BIT_PLAYING);
     ESP_LOGI(TAG, "Animation started");
+
+    return ESP_OK;
+}
+
+esp_err_t surface_show_pattern(const rgb_t *pixels, size_t width, size_t height)
+{
+    CHECK_ARG(pixels && width && height);
+
+    // The animation stays paused until surface_resume(), so nothing redraws the
+    // surface behind the pattern.
+    pattern_was_playing = surface_is_playing();
+
+    CHECK(surface_pause());
+
+    // The icon keeps crisp pixels: on a larger matrix it is enlarged by the
+    // largest whole factor that fits, on a smaller one it is scaled down
+    size_t dw = width, dh = height;
+    size_t scale = fb_width / width;
+    if (fb_height / height < scale)
+        scale = fb_height / height;
+    if (scale)
+    {
+        dw = width * scale;
+        dh = height * scale;
+    }
+    else
+    {
+        if (dw > fb_width)
+        {
+            dh = dh * fb_width / dw;
+            dw = fb_width;
+        }
+        if (dh > fb_height)
+        {
+            dw = dw * fb_height / dh;
+            dh = fb_height;
+        }
+    }
+
+    CHECK(fb_begin(&framebuffer));
+    CHECK(fb_clear(&framebuffer));
+    // The pattern is centered, so it looks the same on any matrix size. Its
+    // first row is the top one, while the framebuffer counts rows from the
+    // bottom, so the rows are copied in reverse order.
+    size_t ox = (fb_width - dw) / 2;
+    size_t oy = (fb_height - dh) / 2;
+    for (size_t y = 0; y < dh; y++)
+        for (size_t x = 0; x < dw; x++)
+            framebuffer.data[FB_OFFSET(&framebuffer, ox + x, oy + y)] =
+                pixels[((dh - 1 - y) * height / dh) * width + x * width / dw];
+    CHECK(fb_end(&framebuffer));
+
+    CHECK(fb_render(&framebuffer, NULL));
+
+    return ESP_OK;
+}
+
+esp_err_t surface_resume()
+{
+    bool was_playing = pattern_was_playing;
+    pattern_was_playing = false;
+
+    CHECK(fb_begin(&framebuffer));
+    CHECK(fb_clear(&framebuffer));
+    CHECK(fb_end(&framebuffer));
+
+    CHECK(fb_render(&framebuffer, NULL));
+
+    if (was_playing)
+        CHECK(surface_play());
 
     return ESP_OK;
 }

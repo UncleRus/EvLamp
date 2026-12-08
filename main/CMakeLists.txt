@@ -37,6 +37,7 @@ idf_component_register(
 		webserver.c
 		api.c
 		ota.c
+		warning_image.c
 		palettes.c
 		utils.c
 		
