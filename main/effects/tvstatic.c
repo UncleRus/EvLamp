@@ -23,12 +23,27 @@ EFFECT_PARAMS(tvstatic, 4) = {
     DECL_PARAM_RANGE(P_SPEED, "Roll speed", 1, 20, 10),
 };
 
-// The bar rolled with every frame tuned for 20 fps, so its position is now
-// derived from the elapsed time with that frame rate as the reference
-#define REFERENCE_FPS 20
+// The bar never keeps a constant pace: the pace itself wanders, so the bar
+// drifts faster or slower, sometimes stalls for a moment and then goes again
+#define ROLL_ACCEL   3.0f   // how fast the pace reaches a new value, 1/s
+#define ROLL_MIN_MS  600    // how long a pace value lives, ms
+#define ROLL_MAX_MS  3000
 
 static rgb_t palette[256];
 static int64_t start_us;
+static int64_t last_us;
+static float roll_pos;
+static float roll_pace;
+static float roll_target;
+static int64_t next_pace_us;
+
+static float pick_pace(void)
+{
+    // squared random to spend most of the time in the slow half, with pauses
+    // down to almost a standstill and short bursts up to the full speed
+    float r = random8() / 255.0f;
+    return r * r * 2.4f;
+}
 
 esp_err_t effect_tvstatic_prepare(framebuffer_t *fb)
 {
@@ -37,6 +52,11 @@ esp_err_t effect_tvstatic_prepare(framebuffer_t *fb)
     for (size_t i = 0; i < 256; i++)
         palette[i] = hsv2rgb_rainbow(hsv_from_values(PARAM_VAL(tvstatic, P_TINT), PARAM_VAL(tvstatic, P_SAT), i));
     start_us = esp_timer_get_time();
+    last_us = start_us;
+    roll_pos = 0.0f;
+    roll_pace = 1.0f;
+    roll_target = 1.0f;
+    next_pace_us = start_us;
     return ESP_OK;
 }
 
@@ -44,11 +64,27 @@ esp_err_t effect_tvstatic_run(framebuffer_t *fb)
 {
     CHECK(fb_begin(fb));
 
-    float t = (esp_timer_get_time() - start_us) / 1000000.0f;
+    int64_t now = esp_timer_get_time();
+    float dt = (now - last_us) / 1000000.0f;
+    last_us = now;
+
+    if (dt > 0.25f)
+        dt = 0.25f;
+
     uint8_t noise = PARAM_VAL(tvstatic, P_NOISE);
 
-    // the hum bar rolls down the screen and wraps around
-    float roll = fmodf(t * PARAM_VAL(tvstatic, P_SPEED) * 2.0f, fb->height + 4.0f) - 2.0f;
+    if (now >= next_pace_us)
+    {
+        roll_target = pick_pace();
+        next_pace_us = now + (int64_t)(ROLL_MIN_MS + random16_to(ROLL_MAX_MS - ROLL_MIN_MS)) * 1000;
+    }
+
+    // the pace eases towards the picked value instead of jumping to it
+    roll_pace += (roll_target - roll_pace) * (dt * ROLL_ACCEL > 1.0f ? 1.0f : dt * ROLL_ACCEL);
+    roll_pos += roll_pace * PARAM_VAL(tvstatic, P_SPEED) * 2.0f * dt;
+
+    // the hum bar rolls up the screen and wraps around
+    float roll = fmodf(roll_pos, fb->height + 4.0f) - 2.0f;
     // now and then the sync drops out for a whole line
     size_t drop_row = fb->height;
     if (!random8_to(8))
@@ -61,7 +97,7 @@ esp_err_t effect_tvstatic_run(framebuffer_t *fb)
         int band = 0;
         if (d > -1.5f && d < 1.5f)
             band = 1;
-        else if (d >= 1.5f && d < 4.0f)
+        else if (d <= -1.5f && d > -4.0f)
             band = -1;
 
         for (size_t x = 0; x < fb->width; x++)
