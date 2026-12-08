@@ -31,8 +31,8 @@
 
 EFFECT_PARAMS(matrix, 4) = {
     DECL_PARAM_RANGE(P_HUE, "Hue", 0, 255, 96),
-    DECL_PARAM_RANGE(P_SPEED, "Speed", 1, 20, 5),
-    DECL_PARAM_RANGE(P_DENSITY, "Density", 1, 255, 200),
+    DECL_PARAM_RANGE(P_SPEED, "Speed", 1, 20, 10),
+    DECL_PARAM_RANGE(P_DENSITY, "Density", 1, 255, 128),
     DECL_PARAM_RANGE(P_TRAIL, "Trail", 10, 100, 50),
 };
 
@@ -50,10 +50,22 @@ static size_t columns_count;
 static int64_t last_us;
 static rgb_t head_color;
 
-// A column stays idle for a while after the previous drop has left the screen
+// Rows per second for the Speed setting. The movie rain is about a second per
+// screen height, which is Speed 10, so leave room to make it both slower and
+// faster than that.
+static float matrix_speed(void)
+{
+    return PARAM_VAL(matrix, P_SPEED) * 1.8f;
+}
+
+// A column stays idle for a while after the previous drop has left the screen.
+// Density 255 spawns the next drop almost at once, Density 1 waits for seconds,
+// and the middle of the range gives the busy screen of the movie.
 static float matrix_spawn_delay(void)
 {
-    float base = 0.2f + (255 - PARAM_VAL(matrix, P_DENSITY)) * 0.06f;
+    float sparse = (255 - PARAM_VAL(matrix, P_DENSITY)) / 255.0f;
+    float base = 0.05f + 6.0f * powf(sparse, 4.0f);
+
     return base * (0.5f + random8() / 255.0f);
 }
 
@@ -138,7 +150,7 @@ esp_err_t effect_matrix_run(framebuffer_t *fb)
         delta_us = 0;
     float dt = delta_us / 1000000.0f;
 
-    float speed = PARAM_VAL(matrix, P_SPEED);
+    float speed = matrix_speed();
     float trail = fb->height * PARAM_VAL(matrix, P_TRAIL) / 100.0f;
     if (trail < 1.0f)
         trail = 1.0f;
