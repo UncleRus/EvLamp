@@ -20,8 +20,8 @@
 
 EFFECT_PARAMS(sparkles, 3) = {
     DECL_PARAM_RANGE(P_COUNT, "Number of sparkles", 1, 50, 10),
-    DECL_PARAM_RANGE(P_SPEED, "Speed", 1, 20, 10),
-    DECL_PARAM_RANGE(P_FADEOUT, "Fadeout speed", 10, 150, 80),
+    DECL_PARAM_RANGE(P_SPEED, "Speed", 1, 20, 7),
+    DECL_PARAM_RANGE(P_FADEOUT, "Fadeout speed", 10, 150, 40),
 };
 
 static int64_t last_time;
