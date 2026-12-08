@@ -12,6 +12,11 @@ on:
       - ".github/workflows/pages.yml"
   release:
     types: [published]
+  # A release published with the workflow token does not emit the release event
+  # above, so the site is rebuilt when the Release workflow finishes.
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
   workflow_dispatch:
 
 permissions:
@@ -25,6 +30,7 @@ concurrency:
 
 jobs:
   build:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
