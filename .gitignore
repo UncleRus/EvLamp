@@ -68,3 +68,6 @@ managed_components/
 /hardware/evlamp-backups/
 /hardware/fp-info-cache
 dependencies.lock
+
+# Release build output
+dist/
