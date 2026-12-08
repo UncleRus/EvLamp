@@ -119,6 +119,54 @@ available through the [API](API.md).
 
 ![GIF effect](images/web_gif.png)
 
+## Flashing without ESP-IDF
+
+You do not need a toolchain to get a ready-made firmware: every release ships images for the
+ESP32 and the ESP32-S3, and the installer in the browser flashes them over USB.
+
+- Open <https://unclerus.github.io/EvLamp/flash/> in Chrome, Edge, or Firefox 151 and newer
+  (in Firefox the `dom.webserial.enabled` preference has to be on, see the note on that page;
+  Safari does not support Web Serial at all);
+- connect the board over USB - a CP210x or CH340 driver may be needed on Windows;
+- put the board into the download mode if it is not detected: hold `BOOT`, tap `EN`, release
+  `BOOT`;
+- press `Connect`, pick the port, choose the image for your chip (`ESP32` or `ESP32-S3`) and
+  confirm. The installer asks whether to erase the device: erasing wipes the settings and the
+  uploaded GIF files, flashing without erasing keeps them;
+- after the reboot, connect to the `EvLamp` access point and open <http://192.168.4.1/>.
+
+The same images are attached to the release page. `EvLamp-<version>-<target>.bin` is a merged
+image to be written at offset `0x0`:
+
+```
+esptool.py --chip esp32 -p /dev/ttyUSB0 write_flash 0x0 EvLamp-1.1.1-esp32.bin
+```
+
+## Troubleshooting and reporting issues
+
+Something does not work? Open an issue at
+<https://github.com/UncleRus/EvLamp/issues> and describe what you did, what you expected and
+what happened instead. The most useful thing you can attach is the boot log of the device: it
+tells which pins are used for the LED blocks and the buttons, how the matrix is configured and
+what current limit is applied, so most wiring mistakes are visible right away.
+
+To capture the log, connect the board over USB and read the serial port at 115200 baud, for
+example:
+
+```
+idf.py -p /dev/ttyUSB0 monitor
+```
+
+or, without ESP-IDF installed, with `esptool` (or any serial terminal):
+
+```
+python -m esptool --chip esp32 -p /dev/ttyUSB0 monitor
+```
+
+Press the `EN` button to reboot the board and copy the output starting from `Starting EvLamp`
+up to `HTTPD started on port 80`. If the web interface misbehaves, a screenshot of the page and
+the request that failed (the browser developer console shows it) also help.
+
 ## Changing default settings
 
 You can select GPIOs, set default WiFi config, LED layout and more in `idf.py menuconfig`
