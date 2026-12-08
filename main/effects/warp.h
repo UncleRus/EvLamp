@@ -6,7 +6,7 @@
 
 #include "effect.h"
 
-extern EFFECT_PARAMS(warp, 4);
+extern EFFECT_PARAMS(warp, 5);
 
 esp_err_t effect_warp_prepare(framebuffer_t *fb);
 

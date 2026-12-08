@@ -11,24 +11,26 @@
 #include <esp_timer.h>
 #include <lib8tion.h>
 
-#define P_SPEED   0
-#define P_STARS   1
-#define P_HUE     2
-#define P_STREAK  3
+#define P_SPEED  0
+#define P_STARS  1
+#define P_HUE    2
+#define P_STREAK 3
+#define P_SAT    4
 
-EFFECT_PARAMS(warp, 4) = {
-    DECL_PARAM_RANGE(P_SPEED, "Speed", 1, 20, 10),
+EFFECT_PARAMS(warp, 5) = {
+    DECL_PARAM_RANGE(P_SPEED, "Speed", 1, 50, 20),
     DECL_PARAM_RANGE(P_STARS, "Stars", 4, 48, 20),
     DECL_PARAM_RANGE(P_HUE, "Hue", 0, 255, 160),
     DECL_PARAM_RANGE(P_STREAK, "Streak", 1, 8, 3),
+    DECL_PARAM_RANGE(P_SAT, "Saturation", 0, 255, 96),
 };
 
 #define WARP_MAX_STARS 48
 #define WARP_NEAR      0.05f  // closer than that a star is respawned
 #define WARP_FAR       2.0f   // respawn depth
-#define WARP_FULL_SPEED (2.1f)  // depth units per second at the maximum speed
-#define WARP_HUE_SPREAD 20      // the stars are tinted around the base hue by that much
-#define WARP_SAT_MIN    64
+#define WARP_SPEED_UNIT 0.105f  // depth units per second per speed unit
+#define WARP_HUE_SPREAD 20     // the stars are tinted around the base hue by that much
+#define WARP_SAT_SPREAD 16     // and their saturation wanders that far around the set one
 
 typedef struct
 {
@@ -58,7 +60,8 @@ static void respawn(warp_star_t *star, bool anywhere)
     star->y = (random8() - 127.5f) / 127.5f;
     star->z = anywhere ? WARP_NEAR + (WARP_FAR - WARP_NEAR) * random8() / 255.0f : WARP_FAR;
     star->tint = (int8_t) random8_to(2 * WARP_HUE_SPREAD + 1) - WARP_HUE_SPREAD;
-    star->sat = WARP_SAT_MIN + random8_to(255 - WARP_SAT_MIN + 1);
+    int sat = (int) PARAM_VAL(warp, P_SAT) + (int) random8_to(2 * WARP_SAT_SPREAD + 1) - WARP_SAT_SPREAD;
+    star->sat = sat < 0 ? 0 : (sat > 255 ? 255 : (uint8_t) sat);
     update_color(star);
 }
 
@@ -104,7 +107,7 @@ esp_err_t effect_warp_run(framebuffer_t *fb)
     if (dt > 0.25f)
         dt = 0.25f;
 
-    float speed = PARAM_VAL(warp, P_SPEED) * WARP_FULL_SPEED / 20.0f;
+    float speed = PARAM_VAL(warp, P_SPEED) * WARP_SPEED_UNIT;
     float dz = speed * dt;
     // the star field keeps the field of view of the smaller side, so the
     // streaks stay round on a non-square surface
