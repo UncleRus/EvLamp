@@ -4,9 +4,19 @@
  * Author: Stepko
  */
 #include "effects/crazybees.h"
+
+#include <math.h>
+
+#include <esp_timer.h>
 #include <lib8tion.h>
 
 #define MAX_BEES 10
+
+// The bees moved one pixel per frame and the picture was tuned for 60 fps,
+// so the movement and the fade are now derived from the elapsed time with that
+// frame rate as the reference.
+#define REFERENCE_FPS 60
+#define FADE_PER_FRAME 8
 
 #define P_NUM_BEES 0
 #define P_BEE_HUE  1
@@ -29,6 +39,9 @@ static bee_t bees[MAX_BEES];
 
 static rgb_t bee_color;
 
+static int64_t last_us;
+static float move_acc;
+
 static void change_flower(framebuffer_t *fb, uint8_t bee)
 {
     bees[bee].flower_x = random16_to(fb->width);
@@ -47,25 +60,52 @@ esp_err_t effect_crazybees_prepare(framebuffer_t *fb)
         change_flower(fb, i);
     }
     bee_color = hsv2rgb_rainbow(hsv_from_values(PARAM_VAL(crazybees, P_BEE_HUE), PARAM_VAL(crazybees, P_BEE_SAT), 255));
+    last_us = esp_timer_get_time();
+    move_acc = 0.0f;
     return ESP_OK;
 }
 
 esp_err_t effect_crazybees_run(framebuffer_t *fb)
 {
+    int64_t now = esp_timer_get_time();
+    int64_t delta_us = now - last_us;
+    last_us = now;
+    if (delta_us < 0 || delta_us > 250000)
+        delta_us = 250000;
+    float dt = delta_us / 1000000.0f;
+
+    move_acc += dt * REFERENCE_FPS;
+    int steps = (int) move_acc;
+    move_acc -= steps;
+
     CHECK(fb_begin(fb));
 
-    fb_fade(fb, 8);
+    // fb_fade() multiplies the pixels every frame, so the per-frame step comes
+    // from the wanted decay per second to keep the trail length independent of
+    // the frame rate
+    int fade = (int) lroundf(256.0f * (1.0f - powf(1.0f - FADE_PER_FRAME / 256.0f, REFERENCE_FPS * dt)));
+    if (fade > 255)
+        fade = 255;
+    if (fade > 0)
+        fb_fade(fb, (uint8_t) fade);
+
     for (uint8_t i = 0; i < PARAM_VAL(crazybees, P_NUM_BEES); i++)
     {
         // move bee
-        if (bees[i].x > bees[i].flower_x) bees[i].x--;
-        if (bees[i].y > bees[i].flower_y) bees[i].y--;
-        if (bees[i].x < bees[i].flower_x) bees[i].x++;
-        if (bees[i].y < bees[i].flower_y) bees[i].y++;
+        for (int step = 0; step < steps; step++)
+        {
+            if (bees[i].x > bees[i].flower_x) bees[i].x--;
+            if (bees[i].y > bees[i].flower_y) bees[i].y--;
+            if (bees[i].x < bees[i].flower_x) bees[i].x++;
+            if (bees[i].y < bees[i].flower_y) bees[i].y++;
 
-        // bingo, change flower
-        if (bees[i].x == bees[i].flower_x && bees[i].y == bees[i].flower_y)
-            change_flower(fb, i);
+            // bingo, change flower
+            if (bees[i].x == bees[i].flower_x && bees[i].y == bees[i].flower_y)
+            {
+                change_flower(fb, i);
+                break;
+            }
+        }
 
         // draw bee
         fb_set_pixel_rgb(fb, bees[i].x, bees[i].y, bee_color);
