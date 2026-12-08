@@ -19,13 +19,13 @@
 
 EFFECT_PARAMS(warp, 5) = {
     DECL_PARAM_RANGE(P_SPEED, "Speed", 1, 50, 20),
-    DECL_PARAM_RANGE(P_STARS, "Stars", 4, 48, 20),
+    DECL_PARAM_RANGE(P_STARS, "Stars", 4, 255, 20),
     DECL_PARAM_RANGE(P_HUE, "Hue", 0, 255, 160),
     DECL_PARAM_RANGE(P_STREAK, "Streak", 1, 8, 3),
     DECL_PARAM_RANGE(P_SAT, "Saturation", 0, 255, 96),
 };
 
-#define WARP_MAX_STARS 48
+#define WARP_MAX_STARS 255
 #define WARP_NEAR      0.05f  // closer than that a star is respawned
 #define WARP_FAR       2.0f   // respawn depth
 #define WARP_SPEED_UNIT 0.105f  // depth units per second per speed unit
