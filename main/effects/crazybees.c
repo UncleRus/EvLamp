@@ -14,18 +14,22 @@
 
 // The bees moved one pixel per frame and the picture was tuned for 60 fps,
 // so the movement and the fade are now derived from the elapsed time with that
-// frame rate as the reference.
+// frame rate as the reference. Speed 10 means the old 60 pixels per second,
+// which puts the original look exactly in the middle of the range.
 #define REFERENCE_FPS 60
 #define FADE_PER_FRAME 8
+#define SPEED_UNIT 6
 
 #define P_NUM_BEES 0
 #define P_BEE_HUE  1
 #define P_BEE_SAT  2
+#define P_SPEED    3
 
-EFFECT_PARAMS(crazybees, 3) = {
+EFFECT_PARAMS(crazybees, 4) = {
     DECL_PARAM_RANGE(P_NUM_BEES, "Number of bees", 1, MAX_BEES, 3),
     DECL_PARAM_RANGE(P_BEE_HUE, "Bee hue", 0, 255, 100),
     DECL_PARAM_RANGE(P_BEE_SAT, "Bee saturation", 0, 255, 0),
+    DECL_PARAM_RANGE(P_SPEED, "Speed", 1, 20, 10),
 };
 
 typedef struct
@@ -74,7 +78,7 @@ esp_err_t effect_crazybees_run(framebuffer_t *fb)
         delta_us = 250000;
     float dt = delta_us / 1000000.0f;
 
-    move_acc += dt * REFERENCE_FPS;
+    move_acc += dt * PARAM_VAL(crazybees, P_SPEED) * SPEED_UNIT;
     int steps = (int) move_acc;
     move_acc -= steps;
 
