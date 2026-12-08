@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>EvLamp — flash the firmware</title>
+	<script type="module" src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"></script>
+	<style>
+		:root {
+			color-scheme: dark;
+			--bg: #14161a;
+			--card: #1d2127;
+			--border: #2b313a;
+			--text: #e6e8eb;
+			--muted: #9aa3ad;
+			--accent: #f5a623;
+			--ok: #4caf50;
+			--err: #ef5350;
+		}
+		* { box-sizing: border-box; }
+		body {
+			margin: 0;
+			padding: 24px 16px 48px;
+			background: var(--bg);
+			color: var(--text);
+			font: 16px/1.5 -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+		}
+		main { max-width: 720px; margin: 0 auto; }
+		h1 { font-size: 28px; margin: 0 0 4px; }
+		h2 { font-size: 18px; margin: 0 0 12px; }
+		.sub { color: var(--muted); margin: 0 0 24px; }
+		.card {
+			background: var(--card);
+			border: 1px solid var(--border);
+			border-radius: 12px;
+			padding: 20px;
+			margin-bottom: 16px;
+		}
+		.builds { display: grid; gap: 12px; }
+		.build {
+			display: flex;
+			flex-wrap: wrap;
+			align-items: center;
+			justify-content: space-between;
+			gap: 12px;
+			border: 1px solid var(--border);
+			border-radius: 10px;
+			padding: 12px 16px;
+		}
+		.build h3 { margin: 0; font-size: 16px; }
+		.build p { margin: 2px 0 0; color: var(--muted); font-size: 14px; }
+		esp-web-install-button { --esp-tools-button-color: var(--accent); }
+		.note { color: var(--muted); font-size: 14px; }
+		ol, ul { padding-left: 20px; }
+		li { margin: 6px 0; }
+		code {
+			background: #0f1114;
+			border: 1px solid var(--border);
+			border-radius: 6px;
+			padding: 1px 5px;
+			font-size: 14px;
+		}
+		a { color: var(--accent); }
+		#unsupported { display: none; color: var(--err); }
+		#version { color: var(--muted); }
+	</style>
+</head>
+<body>
+<main>
+	<h1>EvLamp</h1>
+	<p class="sub">Firmware for the ESP32 and ESP32-S3 LED matrix lamp. <span id="version"></span></p>
+
+	<section class="card">
+		<h2>Flash over USB</h2>
+		<p class="note">
+			Connect the board with a USB cable, then press the button for the chip it carries.
+			The whole flash is erased, so the board starts with the default settings and an open
+			access point named <code>EvLamp</code>.
+		</p>
+		<div id="unsupported">
+			This page needs the Web Serial API: use Chrome or Edge on a desktop computer.
+		</div>
+		<div class="builds">
+			<div class="build">
+				<div>
+					<h3>ESP32</h3>
+					<p>Classic ESP32 boards, up to 8 LED matrix blocks.</p>
+				</div>
+				<esp-web-install-button manifest="https://github.com/UncleRus/EvLamp/releases/latest/download/manifest-esp32.json"></esp-web-install-button>
+			</div>
+			<div class="build">
+				<div>
+					<h3>ESP32-S3</h3>
+					<p>Boards with the S3 chip, up to 4 LED matrix blocks.</p>
+				</div>
+				<esp-web-install-button manifest="https://github.com/UncleRus/EvLamp/releases/latest/download/manifest-esp32s3.json"></esp-web-install-button>
+			</div>
+		</div>
+		<p class="note" style="margin-top: 16px;">
+			If the board does not enter the download mode by itself, hold <code>BOOT</code>,
+			press and release <code>EN</code>, then release <code>BOOT</code> and press the button again.
+		</p>
+	</section>
+
+	<section class="card">
+		<h2>Before you start</h2>
+		<ul>
+			<li>Chrome or Edge 89+ on Windows, Linux or macOS.</li>
+			<li>On Windows you may need the USB-UART driver: <a href="https://www.silabs.com/developers/usb-to-uart-bridge-vcp-drivers" target="_blank" rel="noopener">CP210x</a> or <a href="https://www.wch-ic.com/downloads/CH341SER_ZIP.html" target="_blank" rel="noopener">CH340</a>.</li>
+			<li>On Linux, the user must be allowed to open the serial port, usually by being in the <code>dialout</code> group.</li>
+		</ul>
+	</section>
+
+	<section class="card">
+		<h2>After flashing</h2>
+		<ol>
+			<li>Connect to the Wi-Fi access point <code>EvLamp</code> (open, no password).</li>
+			<li>Open <a href="http://192.168.4.1/">http://192.168.4.1/</a>.</li>
+			<li>Configure the LED matrix and, if needed, the home Wi-Fi in the settings.</li>
+		</ol>
+		<p class="note">
+			There is no authentication in the web interface: do not leave the lamp on a network
+			you do not trust.
+		</p>
+	</section>
+
+	<section class="card">
+		<h2>Other ways to flash</h2>
+		<p class="note">
+			Every release also contains a merged image for the ESP32 tooling:
+			<code>esptool.py --chip esp32 -p &lt;port&gt; write_flash 0x0 EvLamp-&lt;version&gt;-esp32.bin</code>
+			(or <code>--chip esp32s3</code> with the matching file).
+			Older releases and their checksums are on the
+			<a href="https://github.com/UncleRus/EvLamp/releases" target="_blank" rel="noopener">releases page</a>.
+		</p>
+	</section>
+</main>
+<script>
+	if (!('serial' in navigator))
+		document.getElementById('unsupported').style.display = 'block';
+
+	// Show the version of the latest release, if the browser is allowed to ask for it.
+	fetch('https://api.github.com/repos/UncleRus/EvLamp/releases/latest')
+		.then(r => r.ok ? r.json() : null)
+		.then(release => {
+			if (release && release.tag_name)
+				document.getElementById('version').textContent = 'Latest release: ' + release.tag_name + '.';
+		})
+		.catch(() => {});
+</script>
+</body>
+</html>

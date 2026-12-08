@@ -1,0 +1,162 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to build, without the leading v (for example 1.2.0)
+        required: true
+
+permissions:
+  contents: write
+
+env:
+  IDF_IMAGE: espressif/idf:v6.1
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [esp32, esp32s3]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - name: Resolve version
+        id: version
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            version="${{ inputs.version }}"
+          else
+            version="${GITHUB_REF_NAME#v}"
+          fi
+          echo "value=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Build for ${{ matrix.target }}
+        run: |
+          mkdir -p dist
+          docker run --rm \
+            -v "$PWD":/project \
+            -w /project \
+            -e PROJECT_VER="${{ steps.version.outputs.value }}" \
+            -e TARGET="${{ matrix.target }}" \
+            $IDF_IMAGE \
+            bash -lc '
+              set -e
+              . $IDF_PATH/export.sh
+              idf.py -DPROJECT_VER=$PROJECT_VER set-target $TARGET
+              idf.py build
+              cd build
+              # merge the images into one file that is written at offset 0x0;
+              # the offsets come from flash_args, the flash size is fixed here
+              # because the size from the build is "detect"
+              args=$(tail -n +2 flash_args | tr '\n' ' ')
+              python -m esptool --chip $TARGET merge-bin \
+                -o "../dist/EvLamp-$PROJECT_VER-$TARGET.bin" \
+                --flash-mode qio --flash-freq 80m --flash-size 4MB $args
+            '
+          sudo chown -R "$(id -u):$(id -g)" build dist
+
+      - name: Collect artifacts
+        run: |
+          version="${{ steps.version.outputs.value }}"
+          target="${{ matrix.target }}"
+          cp build/EvLamp.bin "dist/EvLamp-$version-$target-app.bin"
+          cp build/bootloader/bootloader.bin "dist/EvLamp-$version-$target-bootloader.bin"
+          cp build/partition_table/partition-table.bin "dist/EvLamp-$version-$target-partition-table.bin"
+          ls -l dist
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: firmware-${{ matrix.target }}
+          path: dist/*.bin
+
+  publish:
+    needs: release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Resolve version
+        id: version
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            version="${{ inputs.version }}"
+          else
+            version="${GITHUB_REF_NAME#v}"
+          fi
+          echo "value=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Generate manifests and checksums
+        env:
+          REPO: ${{ github.repository }}
+          VERSION: ${{ steps.version.outputs.value }}
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib
+
+          repo = os.environ["REPO"]
+          version = os.environ["VERSION"]
+          base = f"https://github.com/{repo}/releases/download/v{version}"
+
+          for target, family, title in (("esp32", "ESP32", "ESP32"),
+                                        ("esp32s3", "ESP32-S3", "ESP32-S3")):
+              manifest = {
+                  "name": f"EvLamp ({title})",
+                  "version": version,
+                  "new_install_prompt_erase": True,
+                  "builds": [{
+                      "chipFamily": family,
+                      "parts": [{
+                          "path": f"{base}/EvLamp-{version}-{target}.bin",
+                          "offset": 0,
+                      }],
+                  }],
+              }
+              pathlib.Path(f"dist/manifest-{target}.json").write_text(
+                  json.dumps(manifest, indent=2) + "\n")
+          PY
+          (cd dist && sha256sum *.bin > SHA256SUMS && cat SHA256SUMS)
+
+      - name: Create release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.version.outputs.value }}
+          name: EvLamp v${{ steps.version.outputs.value }}
+          files: dist/*
+          body: |
+            Firmware images for ESP32 and ESP32-S3, built with ESP-IDF v6.1.
+
+            ### Flash in a browser
+
+            Open https://unclerus.github.io/EvLamp/flash/, connect the board over USB
+            and pick the image for your chip. Requires Chrome or Edge on a desktop.
+
+            ### Flash with esptool
+
+            `EvLamp-<version>-<target>.bin` is a merged image, flash it at offset 0x0:
+
+            ```
+            esptool.py --chip <esp32|esp32s3> -p <port> write_flash 0x0 EvLamp-<version>-<target>.bin
+            ```
+
+            `*-app.bin` is the application image only, to be written to the `ota_0`
+            partition (0x10000) when updating an already installed board over a wire.
+
+            ### Notes
+
+            - The image erases the whole flash, including the Wi-Fi settings and the
+              GIF files kept in the storage partition.
+            - The first boot starts an open access point named `EvLamp`; connect to it
+              and open http://192.168.4.1/.
