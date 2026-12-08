@@ -11,6 +11,13 @@
 #define BIT_READY     BIT(0)
 #define BIT_PLAYING   BIT(1)
 
+static const char *const led_type_names[] = {
+    [LED_TYPE_WS2812] = "WS2812",
+    [LED_TYPE_SK6812] = "SK6812",
+    [LED_TYPE_APA106] = "APA106",
+    [LED_TYPE_SM16703] = "SM16703",
+};
+
 static const int rmt_gpio[MAX_SURFACE_BLOCKS] = {
     CONFIG_EL_MATRIX_GPIO_0,
     CONFIG_EL_MATRIX_GPIO_1,
@@ -198,8 +205,6 @@ static void surface_task(void *arg)
             continue;
         }
 
-        ESP_LOGI(TAG, "Block %d LED strip config: %dx%d, GPIO = %d, type = %d", (int)i,
-            (int)block_width, (int)block_height, rmt_gpio[i], led_type);
         ESP_ERROR_CHECK(strip_init(&block_strips[i], i,
             block_width * block_height, led_type));
     }
@@ -299,7 +304,6 @@ esp_err_t surface_init()
     if (max_brightness > 255.0f)
         max_brightness = 255.0f;
     strip_brightness = max_brightness < 1.0f ? 1 : (uint8_t)max_brightness;
-    ESP_LOGI(TAG, "Maximal LED brightness: %d", strip_brightness);
 
     matrix_width = horizontal_blocks_count * block_width;
     matrix_height = vertical_blocks_count * block_height;
@@ -314,11 +318,25 @@ esp_err_t surface_init()
         fb_width = matrix_width;
         fb_height = matrix_height;
     }
-    ESP_LOGI(TAG, "Surface configuration: %dx%d (%d) LEDs, %dx%d (%d) blocks, rotation: %d, framebuffer: %dx%d",
-        (int)matrix_width, (int)matrix_height, (int)num_leds,
-        horizontal_blocks_count, vertical_blocks_count, (int)num_blocks,
-        (int)surface_rotation * 90, (int)fb_width, (int)fb_height);
-    ESP_LOGI(TAG, "FPS limit for %d LEDs per block: %d", (int)block_leds, max_fps_for_leds(block_leds));
+    ESP_LOGI(TAG, "LED settings:");
+    ESP_LOGI(TAG, "  Type: %s", led_type_names[led_type]);
+    ESP_LOGI(TAG, "  Block: %dx%d (%d LEDs)", (int)block_width, (int)block_height, (int)block_leds);
+    ESP_LOGI(TAG, "  Blocks: %dx%d (%d), %d LEDs in total",
+        horizontal_blocks_count, vertical_blocks_count, (int)num_blocks, (int)num_leds);
+    ESP_LOGI(TAG, "  Matrix: %dx%d, rotation: %d degrees, framebuffer: %dx%d",
+        (int)matrix_width, (int)matrix_height, (int)surface_rotation * 90, (int)fb_width, (int)fb_height);
+    ESP_LOGI(TAG, "  Current: %d mA per LED, %d mA total limit, brightness limit: %d of 255",
+        CONFIG_EL_SINGLE_LED_CURRENT_MA, (int)sys_settings.leds.current_limit, strip_brightness);
+    ESP_LOGI(TAG, "  FPS limit: %d", max_fps_for_leds(block_leds));
+    ESP_LOGI(TAG, "LED block pinout:");
+    for (size_t i = 0; i < num_blocks; i++)
+    {
+        if (GPIO_IS_VALID_OUTPUT_GPIO(rmt_gpio[i]))
+            ESP_LOGI(TAG, "  Block %d: GPIO %d, %dx%d", (int)i, rmt_gpio[i],
+                (int)block_width, (int)block_height);
+        else
+            ESP_LOGW(TAG, "  Block %d: GPIO %d is not available, disabled", (int)i, rmt_gpio[i]);
+    }
 
     // block strips are initialized by the surface task
     memset(block_strips, 0, sizeof(block_strips));

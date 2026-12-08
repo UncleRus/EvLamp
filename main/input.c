@@ -48,12 +48,20 @@ static void add_button(const char *name, size_t id, gpio_num_t gpio, uint8_t pre
 
     esp_err_t res = create_button(id, gpio, pressed_level, pullup, autorepeat);
     if (res != ESP_OK)
+    {
         ESP_LOGW(TAG, "Could not init '%s' button on GPIO %d: %d (%s)",
             name, (int)gpio, res, esp_err_to_name(res));
+        return;
+    }
+
+    ESP_LOGI(TAG, "Button '%s': GPIO %d, active %s, pull-up: %s, autorepeat: %s",
+        name, (int)gpio, pressed_level ? "high" : "low", pullup ? "on" : "off",
+        autorepeat ? "on" : "off");
 }
 
 esp_err_t input_init()
 {
+    ESP_LOGI(TAG, "Buttons:");
     add_button("Main", INPUT_BTN_MAIN, CONFIG_EL_BUTTON_MAIN_GPIO,
         CONFIG_EL_BUTTON_LEVEL, CONFIG_EL_BUTTON_PULLUPDOWN, false);
 
