@@ -29,6 +29,7 @@ EFFECT_PARAMS(warp, 5) = {
 #define WARP_NEAR      0.05f  // closer than that a star is respawned
 #define WARP_FAR       2.0f   // respawn depth
 #define WARP_SPEED_UNIT 0.105f  // depth units per second per speed unit
+#define WARP_TAIL_UNIT  0.08f   // depth units of the tail per streak unit
 #define WARP_HUE_SPREAD 20     // the stars are tinted around the base hue by that much
 #define WARP_SAT_SPREAD 16     // and their saturation wanders that far around the set one
 
@@ -113,6 +114,10 @@ esp_err_t effect_warp_run(framebuffer_t *fb)
     // streaks stay round on a non-square surface
     float k = (float) (fb->width < fb->height ? fb->width : fb->height) / 2.0f;
     size_t streak = PARAM_VAL(warp, P_STREAK);
+    // the tail lies in the depth, not in the frame time: otherwise it would be
+    // a fraction of a pixel long and the parameter would do nothing
+    float tail = streak * WARP_TAIL_UNIT;
+    size_t segments = streak * 3;
 
     CHECK(fb_clear(fb));
 
@@ -121,20 +126,21 @@ esp_err_t effect_warp_run(framebuffer_t *fb)
         warp_star_t *star = &stars[i];
 
         // the tail hangs in the depth behind the star
-        for (size_t s = streak; s > 0; s--)
+        for (size_t s = 1; s <= segments; s++)
         {
-            float z = star->z + dz * (float) s;
+            float frac = (float) s / (float) segments;
+            float z = star->z + tail * frac;
             if (z > WARP_FAR)
                 continue;
 
             float brightness = 1.0f - z / WARP_FAR;
             uint8_t value = (uint8_t) (brightness * brightness * 255.0f);
             // the tail fades out towards its far end
-            value = scale8(value, 255 - (s - 1) * 255 / streak);
+            value = scale8(value, (uint8_t) ((1.0f - frac) * 255.0f));
 
-            warp_star_t tail = *star;
-            tail.z = z;
-            draw_star(fb, &tail, k, value);
+            warp_star_t tail_star = *star;
+            tail_star.z = z;
+            draw_star(fb, &tail_star, k, value);
         }
 
         float brightness = 1.0f - star->z / WARP_FAR;
