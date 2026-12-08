@@ -92,14 +92,22 @@ esp_err_t effect_tvstatic_run(framebuffer_t *fb)
 
     for (size_t y = 0; y < fb->height; y++)
     {
-        // The bar is wider than a row and its edges fall between rows, so the
-        // brightness is weighted by the distance to the bar centre. Without it
-        // the bar at the low speeds it mostly runs at would hop row by row.
+        // The bar keeps its full brightness for a row around the centre and
+        // fades out within the neighbouring ones: the edges fall between rows,
+        // so the bar glides instead of hopping row by row at low speeds.
         float d = (float) y - roll;
-        float bright = 1.0f - fabsf(d) / 1.5f;
-        float shade = 1.0f - fabsf(d + 3.0f) / 2.5f;
-        uint8_t add = bright > 0.0f ? (uint8_t)(bright * 96.0f) : 0;
-        uint8_t sub = shade > 0.0f ? (uint8_t)(shade * 32.0f) : 0;
+        float bright = 1.0f - (fabsf(d) - 1.0f) / 1.0f;
+        float shade = 1.0f - (fabsf(d + 3.0f) - 1.0f) / 1.0f;
+        if (bright < 0.0f)
+            bright = 0.0f;
+        if (shade < 0.0f)
+            shade = 0.0f;
+        if (bright > 1.0f)
+            bright = 1.0f;
+        if (shade > 1.0f)
+            shade = 1.0f;
+        uint8_t add = (uint8_t)(bright * 96.0f);
+        uint8_t sub = (uint8_t)(shade * 32.0f);
 
         for (size_t x = 0; x < fb->width; x++)
         {
