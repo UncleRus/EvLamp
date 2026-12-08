@@ -33,6 +33,7 @@ static rgb_t palette[256];
 static int64_t start_us;
 static int64_t last_us;
 static float roll_pos;
+static int8_t roll_dir;
 static float roll_pace;
 static float roll_target;
 static int64_t next_pace_us;
@@ -54,6 +55,7 @@ esp_err_t effect_tvstatic_prepare(framebuffer_t *fb)
     start_us = esp_timer_get_time();
     last_us = start_us;
     roll_pos = 0.0f;
+    roll_dir = 1;
     roll_pace = 1.0f;
     roll_target = 1.0f;
     next_pace_us = start_us;
@@ -76,15 +78,22 @@ esp_err_t effect_tvstatic_run(framebuffer_t *fb)
     if (now >= next_pace_us)
     {
         roll_target = pick_pace();
+        // now and then the bar gives up and crawls back the other way
+        if (!random8_to(5))
+            roll_dir = -roll_dir;
         next_pace_us = now + (int64_t)(ROLL_MIN_MS + random16_to(ROLL_MAX_MS - ROLL_MIN_MS)) * 1000;
     }
 
     // the pace eases towards the picked value instead of jumping to it
     roll_pace += (roll_target - roll_pace) * (dt * ROLL_ACCEL > 1.0f ? 1.0f : dt * ROLL_ACCEL);
-    roll_pos += roll_pace * PARAM_VAL(tvstatic, P_SPEED) * 2.0f * dt;
+    roll_pos += (float) roll_dir * roll_pace * PARAM_VAL(tvstatic, P_SPEED) * 2.0f * dt;
 
-    // the hum bar rolls up the screen and wraps around
-    float roll = fmodf(roll_pos, fb->height + 4.0f) - 2.0f;
+    // the hum bar rolls along the screen and wraps around
+    float span = fb->height + 4.0f;
+    float pos = fmodf(roll_pos, span);
+    if (pos < 0.0f)
+        pos += span;
+    float roll = pos - 2.0f;
     // now and then the sync drops out for a whole line
     size_t drop_row = fb->height;
     if (!random8_to(8))
@@ -97,7 +106,8 @@ esp_err_t effect_tvstatic_run(framebuffer_t *fb)
         // so the bar glides instead of hopping row by row at low speeds.
         float d = (float) y - roll;
         float bright = 1.0f - (fabsf(d) - 1.0f) / 1.0f;
-        float shade = 1.0f - (fabsf(d + 3.0f) - 1.0f) / 1.0f;
+        // the dark zone always trails the bar, whichever way it goes
+        float shade = 1.0f - (fabsf(d + 3.0f * roll_dir) - 1.0f) / 1.0f;
         if (bright < 0.0f)
             bright = 0.0f;
         if (shade < 0.0f)
