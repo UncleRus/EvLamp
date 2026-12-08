@@ -63,24 +63,36 @@ esp_err_t effect_warp_prepare(framebuffer_t *fb)
     return ESP_OK;
 }
 
+static void add_pixel(framebuffer_t *fb, int x, int y, uint8_t value)
+{
+    if (!value || x < 0 || y < 0 || x >= (int) fb->width || y >= (int) fb->height)
+        return;
+
+    rgb_t pixel;
+    if (fb_get_pixel_rgb(fb, (size_t) x, (size_t) y, &pixel) == ESP_OK)
+        fb_set_pixel_rgb(fb, (size_t) x, (size_t) y, rgb_add_rgb(pixel, palette[value]));
+}
+
 static void draw_star(framebuffer_t *fb, const warp_star_t *star, float k, uint8_t value)
 {
-    if (value == 0)
+    if (!value)
         return;
 
     float u = (float) (fb->width - 1) / 2.0f + star->x * k / star->z;
     float v = (float) (fb->height - 1) / 2.0f + star->y * k / star->z;
-    if (u < 0.0f || v < 0.0f)
-        return;
 
-    size_t x = (size_t) (u + 0.5f);
-    size_t y = (size_t) (v + 0.5f);
-    if (x >= fb->width || y >= fb->height)
-        return;
+    // A star is smaller than a pixel, and far away it moves by a fraction of a
+    // pixel per frame: spreading it over the four nearest pixels keeps the
+    // motion smooth instead of letting it hop from pixel to pixel.
+    int x = (int) floorf(u);
+    int y = (int) floorf(v);
+    float fx = u - (float) x;
+    float fy = v - (float) y;
 
-    rgb_t pixel;
-    if (fb_get_pixel_rgb(fb, x, y, &pixel) == ESP_OK)
-        fb_set_pixel_rgb(fb, x, y, rgb_add_rgb(pixel, palette[value]));
+    add_pixel(fb, x, y, scale8(value, (uint8_t) ((1.0f - fx) * (1.0f - fy) * 255.0f)));
+    add_pixel(fb, x + 1, y, scale8(value, (uint8_t) (fx * (1.0f - fy) * 255.0f)));
+    add_pixel(fb, x, y + 1, scale8(value, (uint8_t) ((1.0f - fx) * fy * 255.0f)));
+    add_pixel(fb, x + 1, y + 1, scale8(value, (uint8_t) (fx * fy * 255.0f)));
 }
 
 esp_err_t effect_warp_run(framebuffer_t *fb)
