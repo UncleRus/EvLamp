@@ -8,8 +8,9 @@
 
 extern EFFECT_PARAMS(sparkles, 2);
 
+esp_err_t effect_sparkles_prepare(framebuffer_t *fb);
 esp_err_t effect_sparkles_run(framebuffer_t *fb);
 
-#define DESCR_EFFECT_SPARKLES DECL_EFFECT_SHORT(sparkles, "Sparkles")
+#define DESCR_EFFECT_SPARKLES DECL_EFFECT_FULL(sparkles, "Sparkles")
 
 #endif /* __EFFECTS_SPARKLES_H__ */
