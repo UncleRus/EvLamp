@@ -79,9 +79,10 @@
 		</p>
 		<div id="unsupported">
 			This page needs the Web Serial API: use Chrome or Edge on a desktop computer.
-			In Firefox 151+ the API exists, but Firefox is configured by an enterprise policy
-			file on some distributions, and that turns Web Serial off by default: enable
-			<code>dom.webserial.enabled</code> in <code>about:config</code> to use it.
+			In Firefox 151+ the API exists but is not always enabled: set
+			<code>dom.webserial.enabled</code> to <code>true</code> in <code>about:config</code>
+			and reload this page. Some builds ship it disabled, and an enterprise policy file
+			(<code>policies.json</code>) turns it off as well.
 		</div>
 		<div class="builds">
 			<div class="build">
