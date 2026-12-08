@@ -12,7 +12,7 @@ people who change the code; end users need only the [README](README.md) and the
 | `main/effects/` | One file per effect, plus `effect.c` with the registry |
 | `files/web/` | The single page web UI, embedded into the firmware |
 | `files/gifs/` | Built-in GIFs that seed the storage partition on the first mount |
-| `docs/` | The GitHub Pages site, published from this directory |
+| `docs/` | The GitHub Pages site source: the flasher page and the redirect |
 | `components/` | Vendored components, mostly `libnsgif` and its `esp-idf-lib` helpers |
 | `hardware/` | KiCad sources of the board |
 | `partitions.csv` | Flash layout: two OTA slots of 1.5 MB and a 960 KB storage partition |
@@ -158,8 +158,20 @@ The merged image is produced by `.github/scripts/build-release.sh` with
 
 `docs/flash/index.html` is a static page that uses `esp-web-tools` from unpkg. It
 offers two install buttons, one per target, that read
-`releases/latest/download/manifest-<target>.json` from GitHub. The page also shows
-the version of the latest release and the manual `esptool` instructions.
+`../firmware/manifest-<target>.json` — a sibling of the page, not a release asset. The
+page also shows the version of the latest release and the manual `esptool`
+instructions.
+
+The manifests and the firmware images have to be served from the same origin as the
+page. GitHub serves release assets through `release-assets.githubusercontent.com`
+without `Access-Control-Allow-Origin`, so the browser refuses the fetch and the
+installer fails with "Failed to download manifest". That is why the `Pages` workflow
+(`.github/scripts/build-site.sh`) assembles the site itself: it copies `docs/`, then
+downloads the binaries of the latest release with `gh release download` into
+`firmware/` and writes the manifests next to them. Pages is built from that artifact,
+so the page, the manifests and the images share one origin. Nothing is committed to
+the repository, and switching the Pages source back to "deploy from a branch" would
+break the flasher.
 
 Web Serial works in Chrome and Edge 89+, and in Firefox 151+ where the API is not always
 enabled: the `dom.webserial.enabled` preference is off on some builds and whenever Firefox
@@ -178,5 +190,7 @@ README mention them.
 - `Build` runs on every push to `master` and on every pull request, in the
   `espressif/idf:v6.1` container, for `esp32` and `esp32s3`. It must stay green.
 - `Release` runs on `v*` tags and on demand. It needs `contents: write` to publish
-  the release; the Pages deployment is done by GitHub from the `docs` directory of
-  `master`.
+  the release.
+- `Pages` runs on a push to `master` that touches `docs/`, on a published release and
+  on demand. It assembles `docs/` plus the latest release binaries into `_site` and
+  deploys that artifact, so the flasher gets the firmware from its own origin.
