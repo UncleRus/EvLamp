@@ -225,6 +225,28 @@ The option "Start a rescue access point..." sets the initial value only: the fla
 settings, so switching it on the WiFi page survives a reboot. In access point mode the whole
 mechanism is idle.
 
+## Firmware update over the air
+
+A device with the two-slot flash layout updates itself over Wi-Fi: the image is uploaded through
+the web interface (`Firmware update` in the menu, the item appears only when the partition table
+has a spare slot) or with a plain POST request:
+
+```
+curl -X POST -H "Content-Type: application/octet-stream" \
+     --data-binary @EvLamp-1.1.1-esp32.bin http://192.168.4.1/api/ota
+```
+
+The image is written into the slot that is not running and the lamp restarts into it after about
+two seconds. The request body must be an `.bin` file built for the same chip: the upload is
+rejected before anything is written when the image header or the application name does not match
+this device, and the image is verified again by the bootloader before it is allowed to boot.
+
+There is no rollback button: if the new firmware crashes before it reaches the application, the
+bootloader switches back to the previous slot on the next boot. A firmware that starts but
+misbehaves has to be replaced by uploading a good one.
+
+The update is not authenticated — see [Security and limitations](#security-and-limitations).
+
 ## Changing default settings
 
 You can select GPIOs, set default WiFi config, LED layout and more in `idf.py menuconfig`
@@ -249,8 +271,9 @@ the storage partition will not match the firmware.
 ## Security and limitations
 
 There is no authentication and no TLS: anyone who can reach the device on the network can control
-the lamp and read or change its settings. Run it only in a trusted network segment, or keep it in
-access point mode with a password, where the device is reachable only by clients you let in.
+the lamp, read or change its settings and upload a new firmware. Run it only in a trusted network
+segment, or keep it in access point mode with a password, where the device is reachable only by
+clients you let in.
 
 Also keep in mind:
 

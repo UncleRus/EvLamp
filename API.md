@@ -24,6 +24,7 @@ called from a web page hosted on another site.
 - [Reset parameters of all effects](#reset-parameters-of-all-effects)
 - [Get current effect parameters](#get-current-effect-parameters)
 - [Set effect parameters](#set-effect-parameters)
+- [Upload a firmware image](#upload-a-firmware-image)
 
 ---
 
@@ -41,6 +42,7 @@ called from a web page hosted on another site.
   "app_version": <String, Application version>,
   "build_date": <String, Application build date>,
   "idf_ver": <String, Version of used ESP-IDF>,
+  "ota": <Boolean, True when the device has a spare application slot for firmware updates>,
   "network": {
     "mode": <String, "ap", "sta" or "apsta" when the rescue access point is up>,
     "connected": <Boolean, the station has an address>,
@@ -670,3 +672,46 @@ Raw GIF file with `Content-Type: image/gif`.
   "message": <String, Error message if result code != 0>
 }
 ```
+
+---
+
+## Upload a firmware image
+
+The request body is the `.bin` file produced by the build, it is streamed into the application
+slot that is not running. The update is not authenticated: the only checks are that the image
+is a signed-off EvLamp build for this chip and that it fits into the slot. A failed update leaves
+the current firmware in place: the bootloader falls back to it when the new image does not start.
+
+The lamp restarts about two seconds after a successful upload.
+
+### Request
+
+**POST** `/api/ota`
+
+Header: `Content-Type: application/octet-stream`
+
+Body: raw firmware image, e.g. `EvLamp-1.1.1-esp32.bin`.
+
+```bash
+curl -X POST -H "Content-Type: application/octet-stream" \
+     --data-binary @EvLamp-1.1.1-esp32.bin http://192.168.4.1/api/ota
+```
+
+### Response
+
+```jsonc
+{
+  "result": <Integer, Result code. 0 - no errors>,
+  "name": <String, Name of the result code, "ESP_OK" for result code 0>,
+  "message": <String, Human readable message>
+}
+```
+
+### Error codes
+
+| `name`                       | Meaning                                                     |
+|------------------------------|-------------------------------------------------------------|
+| `ESP_ERR_NOT_SUPPORTED`      | The partition table has no spare application slot           |
+| `ESP_ERR_INVALID_ARG`        | Not an EvLamp image for this chip, or an empty request body |
+| `ESP_ERR_INVALID_SIZE`       | The image is larger than the application slot               |
+| `ESP_ERR_OTA_VALIDATE_FAILED`| The image was written but rejected by the image verifier    |

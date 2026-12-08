@@ -11,6 +11,7 @@
 #include "effects/gif.h"
 #include "surface.h"
 #include "wifi.h"
+#include "ota.h"
 
 #define GIF_UPLOAD_CHUNK 4096
 
@@ -237,6 +238,7 @@ static esp_err_t get_info(httpd_req_t *req)
     cJSON_AddStringToObject(res, "app_version", app_desc->version);
     cJSON_AddStringToObject(res, "build_date", app_desc->date);
     cJSON_AddStringToObject(res, "idf_ver", app_desc->idf_ver);
+    cJSON_AddBoolToObject(res, "ota", ota_supported());
 
     wifi_status_t net;
     wifi_get_status(&net);
@@ -1185,6 +1187,30 @@ static const httpd_uri_t route_post_gif_delete = {
 
 ////////////////////////////////////////////////////////////////////////////////
 
+static esp_err_t post_ota(httpd_req_t *req)
+{
+    const char *msg = NULL;
+    esp_err_t err = check_origin(req, &msg);
+    if (err != ESP_OK)
+        return respond_api(req, err, msg);
+
+    char type[40];
+    if (httpd_req_get_hdr_value_str(req, "Content-Type", type, sizeof(type)) != ESP_OK
+        || strncmp(type, "application/octet-stream", sizeof("application/octet-stream") - 1))
+        return respond_api(req, ESP_ERR_INVALID_ARG, "Content-Type must be application/octet-stream");
+
+    err = ota_upload(req, &msg);
+    return respond_api(req, err, err == ESP_OK ? "The firmware is uploaded, the lamp is restarting" : msg);
+}
+
+static const httpd_uri_t route_post_ota = {
+    .uri = "/api/ota",
+    .method = HTTP_POST,
+    .handler = post_ota
+};
+
+////////////////////////////////////////////////////////////////////////////////
+
 static esp_err_t get_lamp_effect(httpd_req_t *req)
 {
     cJSON *res = cJSON_CreateObject();
@@ -1311,6 +1337,7 @@ esp_err_t api_init(httpd_handle_t server)
     CHECK(httpd_register_uri_handler(server, &route_post_gif));
     CHECK(httpd_register_uri_handler(server, &route_get_gif_file));
     CHECK(httpd_register_uri_handler(server, &route_post_gif_delete));
+    CHECK(httpd_register_uri_handler(server, &route_post_ota));
 
     return ESP_OK;
 }

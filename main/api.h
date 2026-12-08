@@ -19,6 +19,7 @@
 // POST /api/lamp/state             -> set current lamp state, effect, brightness and FPS
 // GET  /api/lamp/effect            -> get current effect settings
 // POST /api/lamp/effect            -> set current effect settings
+// POST /api/ota                    -> upload a firmware image into the inactive slot
 
 esp_err_t api_init(httpd_handle_t server);
 

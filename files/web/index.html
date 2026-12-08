@@ -153,6 +153,34 @@
 				</div>
 			</section>
 		</div>
+		<!-- Firmware update -->
+		<div class="form" id="f_ota">
+			<div id="f_ota_message" class="message"></div>
+			<section class="card">
+				<div class="card-head">
+					<h2>Firmware update</h2>
+				</div>
+				<div class="ui-widget">
+					<label for="i_ota_file">Firmware image (.bin):</label>
+					<input type="file" id="i_ota_file" accept=".bin,application/octet-stream" />
+				</div>
+				<div class="ui-widget">
+					<label>Progress:</label>
+					<progress id="ota_progress" max="100" value="0" style="width: 100%;"></progress>
+				</div>
+				<div class="ui-widget">
+					<span id="ota_hint" style="color: var(--muted); font-size: 14px;">
+						The image from the <a href="https://github.com/UncleRus/EvLamp/releases" target="_blank" rel="noopener">releases page</a>
+						is uploaded into the spare slot and the lamp restarts into it. If the new firmware
+						does not start, the bootloader returns to the current one.
+					</span>
+				</div>
+				<div class="buttons">
+					<button id="b_ota_upload" class="ui-button">Upload and restart</button>
+				</div>
+			</section>
+		</div>
+		<!-- -------------------------------------------------------------------------- -->
 		<!-- Wifi form -->
 		<div class="form" id="f_wifi">
 			<div id="f_wifi_message" class="message"></div>
@@ -377,6 +405,7 @@
 				<a id="mi_reset_effects" href="#"><svg class="icon icon-reset-effects"><use xlink:href="#icon-reset-effects"></use></svg> Reset effect settings</a>
 				<a id="mi_reset" href="#"><svg class="icon icon-reset"><use xlink:href="#icon-reset"></use></svg> Reset system settings</a>
 				<a id="mi_reboot" href="#"><svg class="icon icon-reboot"><use xlink:href="#icon-reboot"></use></svg> Reboot</a>
+				<a id="mi_ota" href="#" style="display: none;"><svg class="icon icon-reboot"><use xlink:href="#icon-reboot"></use></svg> Firmware update</a>
 			</div>
 		</div>
 		<div id="menu_backdrop"></div>
@@ -400,6 +429,9 @@
 		
 		let $wifi_form = $('#f_wifi'); 
 		let $wifi_msg = $('#f_wifi_message');
+		let $ota_form = $('#f_ota');
+		let $ota_msg = $('#f_ota_message');
+		let $ota_progress = $('#ota_progress');
 		let $leds_form = $('#f_leds'); 
 		let $leds_msg = $('#f_leds_message');
 		let $f_msg = $('#f_message');
@@ -429,6 +461,8 @@
 			} else {
 				$('#net_alert').hide();
 			}
+			if (info.ota)
+				$('#mi_ota').show();
 		});
 		// load effects
 		$.getJSON('/api/effects', function(effects) {
@@ -875,6 +909,54 @@
 		// reset effect settings
 		$('#mi_reset_effects').click(function() {
 			post_reset('/api/effects/reset', 'Are you sure you want to reset settings of all effects to defaults?');
+		});
+
+		// show firmware update form
+		$('#mi_ota').click(function() {
+			$content.children().detach().appendTo($container);
+			$ota_form.detach().appendTo($content);
+			$ota_msg.removeClass('msg_ok msg_err').empty().hide();
+			$ota_progress.val(0);
+			window.scrollTo(0, 0);
+		});
+
+		function ota_show(is_error, text)
+		{
+			$ota_msg.prop('class', is_error ? 'msg_err' : 'msg_ok').html(text).show();
+		}
+
+		$('#b_ota_upload').click(function() {
+			let file = $('#i_ota_file').prop('files')[0];
+			if (!file) return alert('Choose a firmware file first');
+			if (!confirm('Upload ' + file.name + ' and restart the lamp?'))
+				return;
+
+			$ota_progress.val(0);
+			ota_show(false, 'Uploading...');
+
+			let xhr = new XMLHttpRequest();
+			xhr.open('POST', '/api/ota');
+			xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+			xhr.upload.onprogress = function(e) {
+				if (e.lengthComputable)
+					$ota_progress.val(Math.round(e.loaded / e.total * 100));
+			};
+			xhr.onload = function() {
+				let res = null;
+				try { res = JSON.parse(xhr.responseText); } catch (e) {}
+				if (xhr.status != 200 || !res || res.result != 0) {
+					ota_show(true, (res ? '<b>' + res.name + '</b>: ' + res.message
+					                 : xhr.status + ' ' + xhr.statusText));
+					return;
+				}
+				$ota_progress.val(100);
+				ota_show(false, '<b>Uploaded.</b> The lamp is restarting, the page will reload in a few seconds.');
+				setTimeout(window.location.reload.bind(window.location), 8000);
+			};
+			xhr.onerror = function() {
+				ota_show(true, 'Upload failed: no connection to the lamp');
+			};
+			xhr.send(file);
 		});
 
 		// show main page

@@ -113,6 +113,13 @@ handled by the `sys_settings_fix_*()` / `vol_settings_fix_*()` helpers in
 - Verify on a real board. A clean build proves nothing about the runtime: check the
   serial log for `E`/`W` lines and for `Guru Meditation` panics, and exercise the
   changed API with `curl`.
+- Firmware updates (`POST /api/ota`, `main/ota.c`) have no authentication on
+  purpose: they only guard against a wrong file, not against a hostile one. The
+  image is checked before the flash is touched (magic byte, chip id, project name,
+  slot size) and once more by the bootloader at the end of the upload. After a
+  successful upload the boot partition is switched and the device restarts; a new
+  firmware that does not reach the application is rolled back by the bootloader,
+  because `CONFIG_BOOTLOADER_APP_ROLLBACK_CONFIRM_ON_STARTUP` is enabled by default.
 
 ## Version and releases
 
