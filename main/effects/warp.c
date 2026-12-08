@@ -17,7 +17,7 @@
 #define P_STREAK  3
 
 EFFECT_PARAMS(warp, 4) = {
-    DECL_PARAM_RANGE(P_SPEED, "Speed", 1, 20, 8),
+    DECL_PARAM_RANGE(P_SPEED, "Speed", 1, 20, 10),
     DECL_PARAM_RANGE(P_STARS, "Stars", 4, 48, 20),
     DECL_PARAM_RANGE(P_HUE, "Hue", 0, 255, 160),
     DECL_PARAM_RANGE(P_STREAK, "Streak", 1, 8, 3),
@@ -26,32 +26,44 @@ EFFECT_PARAMS(warp, 4) = {
 #define WARP_MAX_STARS 48
 #define WARP_NEAR      0.05f  // closer than that a star is respawned
 #define WARP_FAR       2.0f   // respawn depth
-#define WARP_FULL_SPEED (1.2f) // depth units per second at the maximum speed
+#define WARP_FULL_SPEED (2.1f)  // depth units per second at the maximum speed
+#define WARP_HUE_SPREAD 20      // the stars are tinted around the base hue by that much
+#define WARP_SAT_MIN    64
 
 typedef struct
 {
-    float x; // -1..1, across the field
-    float y; // -1..1, across the field
-    float z; // WARP_NEAR..WARP_FAR, distance from the viewer
+    float x;      // -1..1, across the field
+    float y;      // -1..1, across the field
+    float z;      // WARP_NEAR..WARP_FAR, distance from the viewer
+    int8_t tint;  // hue offset, so the stars are not all of the same colour
+    uint8_t sat;
+    rgb_t color;  // full brightness colour, scaled down per point
 } warp_star_t;
 
 static warp_star_t stars[WARP_MAX_STARS];
 static size_t stars_count;
-static rgb_t palette[256];
 static int64_t last_us;
+
+// The colour is picked once per star, not per point: it depends only on the
+// base hue, the tint and the saturation, so there is nothing to recompute
+// every frame.
+static void update_color(warp_star_t *star)
+{
+    star->color = hsv2rgb_rainbow(hsv_from_values(PARAM_VAL(warp, P_HUE) + star->tint, star->sat, 255));
+}
 
 static void respawn(warp_star_t *star, bool anywhere)
 {
     star->x = (random8() - 127.5f) / 127.5f;
     star->y = (random8() - 127.5f) / 127.5f;
     star->z = anywhere ? WARP_NEAR + (WARP_FAR - WARP_NEAR) * random8() / 255.0f : WARP_FAR;
+    star->tint = (int8_t) random8_to(2 * WARP_HUE_SPREAD + 1) - WARP_HUE_SPREAD;
+    star->sat = WARP_SAT_MIN + random8_to(255 - WARP_SAT_MIN + 1);
+    update_color(star);
 }
 
 esp_err_t effect_warp_prepare(framebuffer_t *fb)
 {
-    for (size_t i = 0; i < 256; i++)
-        palette[i] = hsv2rgb_rainbow(hsv_from_values(PARAM_VAL(warp, P_HUE), 96, i));
-
     stars_count = PARAM_VAL(warp, P_STARS);
     if (stars_count > WARP_MAX_STARS)
         stars_count = WARP_MAX_STARS;
@@ -78,7 +90,7 @@ static void draw_star(framebuffer_t *fb, const warp_star_t *star, float k, uint8
     if (u < 0.0f || v < 0.0f)
         return;
 
-    fb_set_pixelf_rgb(fb, u, v, palette[value]);
+    fb_set_pixelf_rgb(fb, u, v, rgb_scale_video(star->color, value));
 }
 
 esp_err_t effect_warp_run(framebuffer_t *fb)
