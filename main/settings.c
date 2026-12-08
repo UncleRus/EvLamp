@@ -15,7 +15,8 @@ volatile_settings_t vol_settings = { 0 };
 
 static const system_settings_t sys_defaults = {
     .wifi = {
-        .mode = DEFAULT_WIFI_MODE,
+        .mode     = DEFAULT_WIFI_MODE,
+        .fallback = CONFIG_EL_WIFI_FALLBACK,
         .ip = {
             .dhcp    = DEFAULT_WIFI_DHCP,
             .ip      = CONFIG_EL_WIFI_IP,

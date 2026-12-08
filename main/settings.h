@@ -14,6 +14,7 @@ typedef struct
 {
     struct {
         uint32_t mode;
+        bool fallback;
         struct {
             bool dhcp;
             char ip[16];

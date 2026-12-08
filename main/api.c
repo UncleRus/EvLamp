@@ -10,6 +10,7 @@
 #include "effect.h"
 #include "effects/gif.h"
 #include "surface.h"
+#include "wifi.h"
 
 #define GIF_UPLOAD_CHUNK 4096
 
@@ -237,6 +238,24 @@ static esp_err_t get_info(httpd_req_t *req)
     cJSON_AddStringToObject(res, "build_date", app_desc->date);
     cJSON_AddStringToObject(res, "idf_ver", app_desc->idf_ver);
 
+    wifi_status_t net;
+    wifi_get_status(&net);
+    cJSON *network = cJSON_AddObjectToObject(res, "network");
+    cJSON_AddStringToObject(network, "mode", net.mode);
+    cJSON_AddBoolToObject(network, "connected", net.connected);
+    cJSON_AddBoolToObject(network, "rescue_ap", net.rescue_ap);
+    cJSON_AddStringToObject(network, "ip", net.ip);
+    if (net.ssid[0])
+        cJSON_AddStringToObject(network, "ssid", net.ssid);
+    if (net.connected)
+        cJSON_AddNumberToObject(network, "rssi", net.rssi);
+    cJSON_AddNumberToObject(network, "attempts", net.attempts);
+    if (net.rescue_ap)
+    {
+        cJSON_AddStringToObject(network, "rescue_ap_ssid", net.ap_ssid);
+        cJSON_AddStringToObject(network, "rescue_ap_ip", net.ap_ip);
+    }
+
     return respond_json(req, res);
 }
 
@@ -273,6 +292,7 @@ static esp_err_t get_settings_wifi(httpd_req_t *req)
 {
     cJSON *res = cJSON_CreateObject();
     cJSON_AddNumberToObject(res, "mode", sys_settings.wifi.mode);
+    cJSON_AddBoolToObject(res, "fallback", sys_settings.wifi.fallback);
 
     cJSON *ip = cJSON_CreateObject();
     cJSON_AddItemToObject(res, "ip", ip);
@@ -318,6 +338,16 @@ static esp_err_t post_settings_wifi(httpd_req_t *req)
     if (!cJSON_IsNumber(mode_item))
     {
         msg = "Item `mode` not found or invalid";
+        err = ESP_ERR_INVALID_ARG;
+        goto exit;
+    }
+
+    // Optional: an omitted flag keeps the current value, which lets old clients
+    // and hand-written scripts change other settings without knowing about it.
+    cJSON *fallback_item = cJSON_GetObjectItem(json, "fallback");
+    if (fallback_item && !cJSON_IsBool(fallback_item))
+    {
+        msg = "Item `fallback` not found or invalid";
         err = ESP_ERR_INVALID_ARG;
         goto exit;
     }
@@ -482,6 +512,8 @@ static esp_err_t post_settings_wifi(httpd_req_t *req)
     }
 
     sys_settings.wifi.mode = mode;
+    if (fallback_item)
+        sys_settings.wifi.fallback = cJSON_IsTrue(fallback_item);
     memset(&sys_settings.wifi.ip, 0, sizeof(sys_settings.wifi.ip));
     sys_settings.wifi.ip.dhcp = cJSON_IsTrue(ip_dhcp_item);
     strncpy(sys_settings.wifi.ip.ip, cJSON_GetStringValue(ip_ip_item), sizeof(sys_settings.wifi.ip.ip) - 1);

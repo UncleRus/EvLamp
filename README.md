@@ -167,6 +167,64 @@ Press the `EN` button to reboot the board and copy the output starting from `Sta
 up to `HTTPD started on port 80`. If the web interface misbehaves, a screenshot of the page and
 the request that failed (the browser developer console shows it) also help.
 
+## Wi-Fi connection fallback
+
+A lamp configured as a station does not become a brick when the network it was told to join
+disappears, changes its password or moves to another channel. It keeps trying, and after a while
+gives you a way back in without a serial cable.
+
+### What happens
+
+- Connection attempts are logged one by one, with a growing delay between them: 1, 2, 4, 8, 16,
+  then up to `Maximum delay between connection attempts, seconds` (30 by default), each attempt
+  with a random jitter so that several lamps do not retry in lockstep.
+- When there is still no address after `Seconds without network before the rescue access point
+  starts` (60 by default), the device brings up its own access point and keeps retrying the station
+  in the background. The access point takes its name, password and channel from the access point
+  settings on the WiFi page: `EvLamp` becomes `EvLamp-Rescue`, an empty password means an open
+  network, and the SSID is cut so that the suffix always fits.
+- The web interface works there as usual, so the settings can be fixed from a phone or a laptop.
+- Once the station gets an address again, the rescue access point stays for `Seconds to keep the
+  rescue access point after the network is back` (120 by default) and then goes away. If somebody
+  is still connected to it, it waits another 30 seconds and checks again, so an open settings page
+  is not yanked from under the user.
+
+### What to do when the lamp is not on your network
+
+1. Look for a network named like your lamp with the `-Rescue` suffix, for example `EvLamp-Rescue`,
+   and connect to it with the access point password (empty if the lamp has no password).
+2. Open `http://192.168.4.1/` in a browser. The main page shows a banner explaining that the home
+   network is unreachable and that this access point is temporary.
+3. Open the WiFi settings, enter the correct network name and password for the station, and save.
+   The station settings are applied after a reboot, so press the reboot button in the menu.
+4. As soon as the lamp joins the network again, the rescue access point disappears after the grace
+   period. The lamp stays reachable at its usual address from the access point settings.
+
+The rescue access point normally lives at `192.168.4.1`. If the station is configured with a static
+address in `192.168.4.0/24`, it moves to `192.168.5.1` to avoid a routing conflict; the device logs
+the address it picked at startup and the banner shows it.
+
+### Turning it off and tuning it
+
+The current state is visible in `GET /api/info` (the `network` object: mode, connection state,
+rescue flag, addresses, SSID, RSSI, attempt counter) and as a banner on the main page of the web
+interface.
+
+The feature can be switched off at runtime with "Rescue access point when the network is
+unreachable" on the WiFi settings page (the `fallback` field of the WiFi settings API). The
+timings live in `menuconfig` under "EvLamp configuration -> Default WiFi configuration":
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `Start a rescue access point when the station cannot connect` | on | Initial value of the runtime flag only |
+| `Seconds without network before the rescue access point starts` | 60 | How long the lamp waits before helping you |
+| `Seconds to keep the rescue access point after the network is back` | 120 | Grace period before the access point goes away |
+| `Maximum delay between connection attempts, seconds` | 30 | Ceiling of the retry backoff |
+
+The option "Start a rescue access point..." sets the initial value only: the flag is stored in the
+settings, so switching it on the WiFi page survives a reboot. In access point mode the whole
+mechanism is idle.
+
 ## Changing default settings
 
 You can select GPIOs, set default WiFi config, LED layout and more in `idf.py menuconfig`

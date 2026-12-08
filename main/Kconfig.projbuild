@@ -57,6 +57,33 @@ menu "*** EvLamp configuration ***"
 	
 		endmenu
 
+		config EL_WIFI_FALLBACK
+			bool "Start a rescue access point when the station cannot connect"
+			default y
+			help
+				When the device works as a station and cannot get an address within
+				the timeout below, it raises the access point from the settings
+				above and keeps retrying the station in the background. The access
+				point goes away once the station is back for a while. Ignored in
+				access point mode.
+
+		config EL_WIFI_FALLBACK_TIMEOUT
+			int "Seconds without network before the rescue access point starts"
+			depends on EL_WIFI_FALLBACK
+			range 10 600
+			default 60
+
+		config EL_WIFI_FALLBACK_GRACE
+			int "Seconds to keep the rescue access point after the network is back"
+			depends on EL_WIFI_FALLBACK
+			range 0 3600
+			default 120
+
+		config EL_WIFI_RETRY_MAX_DELAY
+			int "Maximum delay between connection attempts, seconds"
+			range 5 120
+			default 30
+
 		config EL_WIFI_DHCP
 			bool "Enable DHCP"
 			default y

@@ -40,7 +40,18 @@ called from a web page hosted on another site.
   "app_name": <String, Application name, usually "EvLamp">,
   "app_version": <String, Application version>,
   "build_date": <String, Application build date>,
-  "idf_ver": <String, Version of used ESP-IDF>
+  "idf_ver": <String, Version of used ESP-IDF>,
+  "network": {
+    "mode": <String, "ap", "sta" or "apsta" when the rescue access point is up>,
+    "connected": <Boolean, the station has an address>,
+    "rescue_ap": <Boolean, the rescue access point is running>,
+    "ip": <String, Address of the device, empty when there is none>,
+    "ssid": <String, Configured station SSID, absent in access point mode>,
+    "rssi": <Number, Signal level in dBm, present when the station is connected>,
+    "attempts": <Number, Connection attempts made since the last success>,
+    "rescue_ap_ssid": <String, SSID of the rescue access point, "<AP SSID>-Rescue". Present only when rescue_ap is true>,
+    "rescue_ap_ip": <String, Present only when rescue_ap is true>
+  }
 }
 ```
 
@@ -51,7 +62,14 @@ called from a web page hosted on another site.
   "app_name": "EvLamp",
   "app_version": "0.6.3",
   "build_date": "May  2 2022",
-  "idf_ver": "v5.0-dev-1829-ge29e96101d-dirty"
+  "idf_ver": "v5.0-dev-1829-ge29e96101d-dirty",
+  "network": {
+    "mode": "ap",
+    "connected": false,
+    "rescue_ap": false,
+    "ip": "192.168.4.1",
+    "attempts": 0
+  }
 }
 ```
 
@@ -68,6 +86,7 @@ called from a web page hosted on another site.
 ```jsonc
 {
   "mode": <Integer, WiFi mode. 1 - Station, 2 - Access point>,
+  "fallback": <Boolean, raise the rescue access point when the station cannot connect>,
   "ip": {
     /* IP settings for both AP and station modes */
     "dhcp": <Boolean, DHCP client enable in station mode>,
@@ -96,6 +115,7 @@ called from a web page hosted on another site.
 ```json
 {
   "mode": 1,
+  "fallback": true,
   "ip": {
     "dhcp": true,
     "ip": "192.168.1.1",
@@ -126,6 +146,7 @@ called from a web page hosted on another site.
 ```jsonc
 {
   "mode": <Integer, WiFi mode. 1 - Station, 2 - Access point>,
+  "fallback": <Boolean, raise the rescue access point when the station cannot connect>,
   "ip": {
     /* IP settings for both AP and station modes */
     "dhcp": <Boolean, DHCP client enable in station mode>,

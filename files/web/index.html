@@ -173,6 +173,10 @@
 						<div><input type="checkbox" id="i_wifi_ip_dhcp" style="min-width: auto;"></div>
 					</div>
 					<div class="ui-widget">
+						<label for="i_wifi_fallback">Rescue access point when the network is unreachable</label>
+						<div><input type="checkbox" id="i_wifi_fallback" style="min-width: auto;"></div>
+					</div>
+					<div class="ui-widget">
 						<label for="i_wifi_ip_ip">IP address:</label>
 						<input type="text" id="i_wifi_ip_ip" />
 					</div>
@@ -243,6 +247,7 @@
 						let sta = parseInt($i_wifi_mode.val()) == 1;
 						$("#wifi_ap").prop("disabled", sta);
 						$("#wifi_station").prop("disabled", !sta);
+						$('#i_wifi_fallback').prop('disabled', !sta);
 					});
 					let $i_wifi_ip_dhcp = $('#i_wifi_ip_dhcp');
 					$i_wifi_ip_dhcp.change(function () {
@@ -375,6 +380,11 @@
 			</div>
 		</div>
 		<div id="menu_backdrop"></div>
+		<div id="net_alert" class="net-alert" style="display: none;">
+			<b>No connection to the home network.</b> The rescue access point
+			<b id="net_alert_ssid">EvLamp</b> is running at
+			<a id="net_alert_ip" href="#">192.168.4.1</a> &mdash; join it to fix the Wi-Fi settings.
+		</div>
 		<div id="content">
 	</div>
 	<!-- -------------------------------------------------------------------------- -->
@@ -410,6 +420,15 @@
 			$('#app_name').html(info.app_name);
 			$('#app_version').html(info.app_version);
 			$('#build_date').html(info.build_date);
+
+			let net = info.network;
+			if (net && net.rescue_ap) {
+				$('#net_alert_ssid').text(net.rescue_ap_ssid);
+				$('#net_alert_ip').text(net.rescue_ap_ip).attr('href', 'http://' + net.rescue_ap_ip + '/');
+				$('#net_alert').show();
+			} else {
+				$('#net_alert').hide();
+			}
 		});
 		// load effects
 		$.getJSON('/api/effects', function(effects) {
@@ -666,6 +685,7 @@
 
 			let data = {
 				mode: parseInt($('#i_wifi_mode').val()),
+				fallback: $('#i_wifi_fallback').prop('checked'),
 				ip: {
 					dhcp: $('#i_wifi_ip_dhcp').prop('checked'),
 					ip: $('#i_wifi_ip_ip').val(),
@@ -763,6 +783,7 @@
 			$.getJSON('/api/settings/wifi', function(data) {
 				console.log(data);
 				$('#i_wifi_mode').val(data.mode);
+				$('#i_wifi_fallback').prop('checked', data.fallback);
 				$('#i_wifi_ip_dhcp').prop('checked', data.ip.dhcp);
 				$('#i_wifi_ip_ip').val(data.ip.ip);
 				$('#i_wifi_ip_netmask').val(data.ip.netmask);
