@@ -79,6 +79,9 @@
 		</p>
 		<div id="unsupported">
 			This page needs the Web Serial API: use Chrome or Edge on a desktop computer.
+			In Firefox 151+ the API exists, but Firefox is configured by an enterprise policy
+			file on some distributions, and that turns Web Serial off by default: enable
+			<code>dom.webserial.enabled</code> in <code>about:config</code> to use it.
 		</div>
 		<div class="builds">
 			<div class="build">
@@ -105,7 +108,7 @@
 	<section class="card">
 		<h2>Before you start</h2>
 		<ul>
-			<li>Chrome or Edge 89+ on Windows, Linux or macOS.</li>
+			<li>Chrome or Edge 89+ on Windows, Linux or macOS, or Firefox 151+ with Web Serial enabled.</li>
 			<li>On Windows you may need the USB-UART driver: <a href="https://www.silabs.com/developers/usb-to-uart-bridge-vcp-drivers" target="_blank" rel="noopener">CP210x</a> or <a href="https://www.wch-ic.com/downloads/CH341SER_ZIP.html" target="_blank" rel="noopener">CH340</a>.</li>
 			<li>On Linux, the user must be allowed to open the serial port, usually by being in the <code>dialout</code> group.</li>
 		</ul>

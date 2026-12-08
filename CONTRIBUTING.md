@@ -161,8 +161,10 @@ offers two install buttons, one per target, that read
 `releases/latest/download/manifest-<target>.json` from GitHub. The page also shows
 the version of the latest release and the manual `esptool` instructions.
 
-Web Serial works only in Chromium based browsers (Chrome, Edge, 89+): Firefox and Safari
-do not implement it yet, so the flasher page has to be opened in Chrome or Edge, over
+Web Serial works in Chrome and Edge 89+ and in Firefox 151+. The catch with Firefox is the
+enterprise policy mode: when a `policies.json` exists (some distributions ship one), Firefox
+sets `dom.webserial.enabled` to false, and the API is missing until it is flipped in
+`about:config`. Safari does not implement Web Serial at all. The page must be opened over
 HTTPS (the GitHub Pages site qualifies) or from `localhost`.
 
 After flashing, the board starts an open access point `EvLamp`; the user connects to
