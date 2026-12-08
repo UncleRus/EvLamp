@@ -333,8 +333,18 @@
 				});
 			</script>
 		</div>
-		<!-- message -->
-		<div id="f_message" class="message"></div>
+		<!-- action result -->
+		<section id="f_result">
+			<div class="card">
+				<div class="card-head">
+					<h2>Result</h2>
+				</div>
+				<div id="f_message" class="message"></div>
+				<div class="buttons">
+					<button id="b_result_back" class="ui-button cancel">Back to main page</button>
+				</div>
+			</div>
+		</section>
 	</div>
 	<!-- -------------------------------------------------------------------------- -->
 	<div id="page">
@@ -383,6 +393,7 @@
 		let $leds_form = $('#f_leds'); 
 		let $leds_msg = $('#f_leds_message');
 		let $f_msg = $('#f_message');
+		let $f_result = $('#f_result');
 		
 		let $effect = $('#effect');
 		let $effect_params = $('#effect_params');
@@ -802,57 +813,53 @@
 			setTimeout(window.location.reload.bind(window.location), 3000);
 		});
 		
-		// reset settings
-		$('#mi_reset').click(function() {
-			$content.children().detach().appendTo($container);
-			$f_msg.detach().appendTo($content);
-			$f_msg.hide();
-			if (!confirm('Are you sure you want to reset settings to defaults?'))
+		// show the result of a settings action, with a way back to the main page
+		function post_reset(url, question)
+		{
+			if (!confirm(question))
 			{
 				$mi_main.click();
 				return;
 			}
+			$f_msg.removeClass('msg_ok msg_err').empty().hide();
+			$content.children().detach().appendTo($container);
+			$f_result.detach().appendTo($content);
+			window.scrollTo(0, 0);
+			function show_result(is_error, text)
+			{
+				$f_msg.prop('class', is_error ? 'msg_err' : 'msg_ok').html(text);
+				$f_msg.show();
+			}
 			$.ajax({
 				type: 'POST',
-				url: '/api/settings/reset',
+				url: url,
 				contentType: 'application/json',
 				data: '{}',
 				success: function(res) {
 					console.log(res);
-					$f_msg.prop('class', res.result !=0 ? 'msg_err' : 'msg_ok')
-						.html('<b>' + res.name + '</b>: ' + res.message);
-					$f_msg.show();
+					show_result(res.result != 0, '<b>' + res.name + '</b>: ' + res.message);
+				},
+				error: function(err) {
+					console.log(err);
+					show_result(true, err.status + ' ' + err.statusText);
 				}
 			});
-		});
+		}
 
 		// reset settings
+		$('#mi_reset').click(function() {
+			post_reset('/api/settings/reset', 'Are you sure you want to reset settings to defaults?');
+		});
+
+		// reset effect settings
 		$('#mi_reset_effects').click(function() {
-			$content.children().detach().appendTo($container);
-			$f_msg.detach().appendTo($content);
-			$f_msg.hide();
-			if (!confirm('Are you sure you want to reset settings of all effects to defaults?'))
-			{
-				$mi_main.click();
-				return;
-			}
-			$.ajax({
-				type: 'POST',
-				url: '/api/effects/reset',
-				contentType: 'application/json',
-				data: '{}',
-				success: function(res) {
-					console.log(res);
-					$f_msg.prop('class', res.result !=0 ? 'msg_err' : 'msg_ok')
-						.html('<b>' + res.name + '</b>: ' + res.message);
-					$f_msg.show();
-				}
-			});
+			post_reset('/api/effects/reset', 'Are you sure you want to reset settings of all effects to defaults?');
 		});
 
 		// show main page
 		$('#mi_main, .cancel').click(function() {
 			$content.children().detach().appendTo($container);
+			$f_msg.hide();
 			$main_page.detach().appendTo($content);
 			get_effect_params();
 		});
