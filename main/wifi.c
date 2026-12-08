@@ -123,6 +123,14 @@ static void ip_handler(void *arg, esp_event_base_t event_base, int32_t event_id,
     }
 }
 
+// The Wi-Fi configuration declares its string fields as nonstring, so the
+// compiler rejects strlen() on them: look for the terminator in a known buffer.
+static size_t buffer_strlen(const uint8_t *buffer, size_t size)
+{
+    const uint8_t *end = memchr(buffer, 0, size);
+    return end ? (size_t)(end - buffer) : size;
+}
+
 static esp_err_t init_ap()
 {
     ESP_LOGI(TAG, "Starting WiFi in access point mode");
@@ -138,13 +146,13 @@ static esp_err_t init_ap()
 
     wifi_config_t wifi_cfg = { 0 };
     memcpy(wifi_cfg.ap.ssid, sys_settings.wifi.ap.ssid, sizeof(wifi_cfg.ap.ssid));
-    wifi_cfg.ap.ssid_len = strlen((const char *)sys_settings.wifi.ap.ssid);
+    wifi_cfg.ap.ssid_len = buffer_strlen(wifi_cfg.ap.ssid, sizeof(wifi_cfg.ap.ssid));
     memcpy(wifi_cfg.ap.password, sys_settings.wifi.ap.password, sizeof(wifi_cfg.ap.password));
     wifi_cfg.ap.max_connection = sys_settings.wifi.ap.max_connection;
     // The auth mode is derived from the password, it is not stored separately:
     // the user may set a password that WPA2 cannot use, in which case the
     // access point stays open and the password is ignored.
-    wifi_cfg.ap.authmode = strlen((const char *) wifi_cfg.ap.password)
+    wifi_cfg.ap.authmode = buffer_strlen(wifi_cfg.ap.password, sizeof(wifi_cfg.ap.password))
         ? WIFI_AUTH_WPA2_PSK
         : WIFI_AUTH_OPEN;
     wifi_cfg.ap.channel = sys_settings.wifi.ap.channel;
@@ -193,7 +201,7 @@ static esp_err_t init_sta()
     memcpy(wifi_cfg.sta.password, sys_settings.wifi.sta.password, sizeof(wifi_cfg.sta.password));
     // Same as for the access point: the threshold follows the password instead
     // of a separately stored value.
-    wifi_cfg.sta.threshold.authmode = strlen((const char *) wifi_cfg.sta.password)
+    wifi_cfg.sta.threshold.authmode = buffer_strlen(wifi_cfg.sta.password, sizeof(wifi_cfg.sta.password))
         ? WIFI_AUTH_WPA2_PSK
         : WIFI_AUTH_OPEN;
 
