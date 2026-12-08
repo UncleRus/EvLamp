@@ -344,7 +344,8 @@ fieldset.group:disabled .card {
 }
 
 .cell-name {
-	flex: 0 0 104px;
+	flex: 0 0 172px;
+	min-width: 0;
 	font-size: 14px;
 	color: var(--muted);
 	white-space: nowrap;

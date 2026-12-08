@@ -118,7 +118,7 @@
 					</div>
 					<div class="cell-name">Frame rate</div>
 					<div class="cell-max">
-						<input id="fps" class="fullwidth" type="range" min="1" max="90" step="1">
+						<input id="fps" class="fullwidth" type="range" min="1" max="120" step="1">
 					</div>
 					<div id="fps-val" class="cell-val">0</div>
 				</div>
@@ -411,7 +411,7 @@
 				$effect.val(state.effect);
 				$brightness.val(state.brightness);
 				$brightness_val.html(state.brightness);
-				$fps.val(state.fps).attr('max', Math.min(90, state.fps_limit));
+				$fps.val(state.fps).attr('max', state.fps_limit);
 				$fps_val.html(state.fps);
 			});
 		});
