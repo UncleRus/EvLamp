@@ -482,29 +482,27 @@
 				console.log(res);
 				$effect.val(res.effect);
 				$effect_params.html('');
-				let has_items = false;
 				res.params.forEach(function(p, i) {
 					let $param = undefined;
 					let $input = undefined;
-					if (p.items) has_items = true;
+					if (p.items) {
+						$param = $param_select.clone().prop('id', 'param' + i).data('id', i);
+						$param.appendTo($effect_params);
+						$param.find('.cell-name').html(p.name);
+						let $select = $param.find('select');
+						p.items.forEach(function(name, idx) {
+							$('<option>').appendTo($select).prop('value', idx).html(name);
+						});
+						$select.val(Math.min(p.value, p.items.length - 1));
+						$param.find('.cell-val').html(p.value);
+						$select.change(function () {
+							$param.find('.cell-val').html($(this).val());
+							post_effect_params();
+						});
+						return;
+					}
 					switch (p.type) {
 						case 0:
-							if (p.items) {
-								$param = $param_select.clone().prop('id', 'param' + i).data('id', i);
-								$param.appendTo($effect_params);
-								$param.find('.cell-name').html(p.name);
-								let $select = $param.find('select');
-								p.items.forEach(function(name, idx) {
-									$('<option>').appendTo($select).prop('value', idx).html(name);
-								});
-								$select.val(Math.min(p.value, p.items.length - 1));
-								$param.find('.cell-val').html(p.value);
-								$select.change(function () {
-									$param.find('.cell-val').html($(this).val());
-									post_effect_params();
-								});
-								break;
-							}
 							$param = $param_range.clone().prop('id', 'param' + i).data('id', i);
 							$param.appendTo($effect_params);
 							$param.find('.cell-name').html(p.name);
@@ -532,7 +530,7 @@
 					}
 				});
 
-				if (has_items) {
+				if (res.has_files) {
 					$('#gif_card').show();
 					refresh_gifs();
 				} else {

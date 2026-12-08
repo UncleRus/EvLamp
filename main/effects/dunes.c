@@ -13,7 +13,7 @@
 
 EFFECT_PARAMS(dunes, 2) = {
     DECL_PARAM_RANGE(P_SPEED, "Speed", 1, 40, 5),
-    DECL_PARAM_RANGE(P_PALETTE, "Palette", 0, PALETTE_MAX - 1, PALETTE_WOOD_FIRE),
+    DECL_PARAM_ENUM(P_PALETTE, "Palette", PALETTE_WOOD_FIRE, palette_names),
 };
 
 esp_err_t effect_dunes_run(framebuffer_t *fb)

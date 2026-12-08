@@ -52,6 +52,24 @@ static const rgb_t p_party[] = {
     { .r = 0x55, .g = 0, .b = 0xab }, C_BLACK, { .r = 0xab, .g = 0, .b = 0x55 }, C_BLACK
 };
 
+const char *const palette_names[PALETTE_MAX] = {
+    [PALETTE_FIRE]           = "Fire",
+    [PALETTE_WOOD_FIRE]      = "Wood fire",
+    [PALETTE_SODIUM_FIRE]    = "Sodium fire",
+    [PALETTE_COPPER_FIRE]    = "Copper fire",
+    [PALETTE_ALCOHOL_FIRE]   = "Alcohol fire",
+    [PALETTE_RUBIDIUM_FIRE]  = "Rubidium fire",
+    [PALETTE_POTASSIUM_FIRE] = "Potassium fire",
+    [PALETTE_LITHIUM_FIRE]   = "Lithium fire",
+    [PALETTE_CLOUD]          = "Cloud",
+    [PALETTE_LAVA]           = "Lava",
+    [PALETTE_HEAT]           = "Heat",
+    [PALETTE_OCEAN]          = "Ocean",
+    [PALETTE_FOREST]         = "Forest",
+    [PALETTE_PARTY]          = "Party",
+    [PALETTE_LAVA_CLASSIC]   = "Lava classic",
+};
+
 const palette_def_t palettes[PALETTE_MAX] = {
     [PALETTE_FIRE]           = DECL_PALETTE(p_fire),
     [PALETTE_WOOD_FIRE]      = DECL_PALETTE(p_wood_fire),

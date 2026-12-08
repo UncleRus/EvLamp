@@ -21,10 +21,12 @@
 #define P_PALETTE 2
 #define P_HEIGHT 3
 
+static const char *const polar_light_palettes[] = { "Blue", "Green" };
+
 EFFECT_PARAMS(polar_lights, 4) = {
     DECL_PARAM_RANGE(P_SPEED, "Speed", 1, 255, 127),
     DECL_PARAM_RANGE(P_SCALE, "Scale", 1, 255, 60),
-    DECL_PARAM_RANGE(P_PALETTE, "Palette", 0, 1, 0),
+    DECL_PARAM_ENUM(P_PALETTE, "Palette", PALETTE_BLUE, polar_light_palettes),
     DECL_PARAM_RANGE(P_HEIGHT, "Height adjustment", 1, 255, 50),
 };
 

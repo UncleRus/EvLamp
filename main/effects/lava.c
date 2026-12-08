@@ -27,11 +27,13 @@
 #define SPEED_MIN_STEP 128
 #define SPEED_GROWTH 310
 
+static const char *const lava_modes[] = { "Rainbow", "Palette" };
+
 EFFECT_PARAMS(lava, 4) = {
     DECL_PARAM_RANGE(P_SCALE, "Scale", 5, 100, 40),
     DECL_PARAM_RANGE(P_SPEED, "Speed", 0, 20, 7),
-    DECL_PARAM_RANGE(P_MODE, "Mode", 0, MODE_PALETTE, 1),
-    DECL_PARAM_RANGE(P_PALETTE, "Palette", 0, PALETTE_MAX - 1, PALETTE_LAVA_CLASSIC),
+    DECL_PARAM_ENUM(P_MODE, "Mode", MODE_PALETTE, lava_modes),
+    DECL_PARAM_ENUM(P_PALETTE, "Palette", PALETTE_LAVA_CLASSIC, palette_names),
 };
 
 static uint32_t z_pos;

@@ -65,6 +65,12 @@ static cJSON *effect_params_json(size_t effect)
             for (size_t i = 0; i < effect_gif_count(); i++)
                 cJSON_AddItemToArray(items, cJSON_CreateString(effect_gif_name(i)));
         }
+        else if (effects[effect].params[c].type == PARAM_TYPE_ENUM && effects[effect].params[c].items)
+        {
+            cJSON *items = cJSON_AddArrayToObject(p, "items");
+            for (size_t i = 0; i <= effects[effect].params[c].max; i++)
+                cJSON_AddItemToArray(items, cJSON_CreateString(effects[effect].params[c].items[i]));
+        }
     }
     return params;
 }
@@ -1151,6 +1157,7 @@ static esp_err_t get_lamp_effect(httpd_req_t *req)
 {
     cJSON *res = cJSON_CreateObject();
     cJSON_AddNumberToObject(res, "effect", vol_settings.effect);
+    cJSON_AddBoolToObject(res, "has_files", is_gif_effect(vol_settings.effect));
     cJSON_AddItemToObject(res, "params", effect_params_json(vol_settings.effect));
     return respond_json(req, res);
 }

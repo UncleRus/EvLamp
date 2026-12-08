@@ -183,4 +183,7 @@ typedef struct
 
 extern const palette_def_t palettes[PALETTE_MAX];
 
+// Human readable names of the palettes, for the enum parameters of the effects
+extern const char *const palette_names[PALETTE_MAX];
+
 #endif /* EVLAMP_PALETTES_H_ */

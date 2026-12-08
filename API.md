@@ -354,7 +354,9 @@ or change effect to "Fire" (id = 1) and set brightness:
         "min": <Integer, Minimal value>,
         "max": <Integer, Maximal value>,
         "default": <Integer, Default value>,
-        "value": <Integer, Current value>
+        "value": <Integer, Current value>,
+        "type": <Integer, Parameter type. 0 - range, 1 - boolean, 2 - enum>,
+        "items": [ <String, Optional, human readable names of the enum values> ]
       },
       ...
     ]
@@ -365,6 +367,10 @@ or change effect to "Fire" (id = 1) and set brightness:
 
 The effect index in the response array is the effect ID.
 The parameter's index in the effect's parameter list is the parameter ID.
+
+Parameters of the enum type accept a value from `min` to `max` like any other parameter, but the
+`items` array gives every value a human readable label: `items[n]` describes the value `n`. A client
+is free to show the raw number instead, so the API is the same for all parameter types.
 
 **Example**
 
@@ -471,6 +477,7 @@ The request body is ignored, but the `Content-Type: application/json` header is 
 ```jsonc
 {
   "effect": <Integer, Current effect ID, 0-based>,
+  "has_files": <Boolean, The effect works with the GIF files stored on the device>,
   "params": [
     {
       "name": <String, Parameter name>,
@@ -478,7 +485,8 @@ The request body is ignored, but the `Content-Type: application/json` header is 
       "max": <Integer, Maximal value>,
       "default": <Integer, Default value>,
       "value": <Integer, Current value>,
-      "items": [ <String, Optional, file names for file list parameters> ]
+      "type": <Integer, Parameter type. 0 - range, 1 - boolean, 2 - enum>,
+      "items": [ <String, Optional, human readable names: file names for the GIF file list parameter, labels for the enum values> ]
     },
     ...
   ]

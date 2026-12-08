@@ -19,18 +19,21 @@
 #define P_COOLING  2
 #define P_SPARKING 3
 
-EFFECT_PARAMS(waterfall, 4) = {
-    DECL_PARAM_RANGE(P_MODE, "Mode", 0, 2, 0),
-    DECL_PARAM_RANGE(P_HUE, "Color", 0, 255, 160),
-    DECL_PARAM_RANGE(P_COOLING, "Cooling", 5, 100, 10),
-    DECL_PARAM_RANGE(P_SPARKING, "Sparking", 20, 200, 60),
-};
-
 enum {
     WATERFALL_COLORS = 0,
     WATERFALL_FIRE,
     WATERFALL_COLD_FIRE,
 };
+
+static const char *const waterfall_modes[] = { "Colors", "Fire", "Cold fire" };
+
+EFFECT_PARAMS(waterfall, 4) = {
+    DECL_PARAM_ENUM(P_MODE, "Mode", WATERFALL_COLORS, waterfall_modes),
+    DECL_PARAM_RANGE(P_HUE, "Color", 0, 255, 160),
+    DECL_PARAM_RANGE(P_COOLING, "Cooling", 5, 100, 10),
+    DECL_PARAM_RANGE(P_SPARKING, "Sparking", 20, 200, 60),
+};
+
 
 #define PALETTE_SIZE 4
 

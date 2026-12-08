@@ -11,8 +11,10 @@
 #define P_MODE  0
 #define P_SPEED 1
 
+static const char *const holiday_modes[] = { "Wave", "Radar", "Sparks", "Tree" };
+
 EFFECT_PARAMS(holiday, 2) = {
-    DECL_PARAM_RANGE(P_MODE, "Mode", 0, 3, 0),
+    DECL_PARAM_ENUM(P_MODE, "Mode", HOLIDAY_WAVE, holiday_modes),
     DECL_PARAM_RANGE(P_SPEED, "Speed", 1, 20, 8),
 };
 

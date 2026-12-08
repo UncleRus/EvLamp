@@ -36,11 +36,13 @@
 #define MODE_GRADIENT 0
 #define MODE_SPARKLES 1
 
+static const char *const tor3d_modes[] = { "Gradient", "Sparkles" };
+
 EFFECT_PARAMS(tor3d, 4) = {
     DECL_PARAM_RANGE(P_HUE, "Hue", 0, 255, 160),
     DECL_PARAM_RANGE(P_SPEED, "Speed", 1, 20, 6),
     DECL_PARAM_RANGE(P_TWIST, "Twist", 0, 24, 8),
-    DECL_PARAM_RANGE(P_MODE, "Mode", MODE_GRADIENT, MODE_SPARKLES, MODE_GRADIENT),
+    DECL_PARAM_ENUM(P_MODE, "Mode", MODE_GRADIENT, tor3d_modes),
 };
 
 // Torus vertices in 3D space

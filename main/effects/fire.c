@@ -20,8 +20,13 @@
 #define P_PALETTE 0
 #define P_SCALE   1
 
+static const char *const fire_palettes[] = {
+    "Fire", "Wood fire", "Sodium fire", "Copper fire",
+    "Alcohol fire", "Rubidium fire", "Potassium fire", "Lithium fire",
+};
+
 EFFECT_PARAMS(fire, 2) = {
-    DECL_PARAM_RANGE(P_PALETTE, "Palette", PALETTE_FIRE, PALETTE_LITHIUM_FIRE, 0),
+    DECL_PARAM_ENUM(P_PALETTE, "Palette", PALETTE_FIRE, fire_palettes),
     DECL_PARAM_RANGE(P_SCALE, "Scale", 10, MAX_SCALE, 60),
 };
 

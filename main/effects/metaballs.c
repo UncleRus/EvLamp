@@ -16,16 +16,19 @@
 #define P_PALETTE 0
 #define P_COUNT   1
 
-EFFECT_PARAMS(metaballs, 2) = {
-    DECL_PARAM_RANGE(P_PALETTE, "Palette", 0, MAX_PALETTES - 1, 0),
-    DECL_PARAM_RANGE(P_COUNT, "Balls", 2, MAX_BALLS, 3),
-};
-
 enum {
     PAL_FIRE = 0,
     PAL_BLUE,
     PAL_GREEN,
 };
+
+static const char *const metaballs_palettes[] = { "Fire", "Blue", "Green" };
+
+EFFECT_PARAMS(metaballs, 2) = {
+    DECL_PARAM_ENUM(P_PALETTE, "Palette", PAL_FIRE, metaballs_palettes),
+    DECL_PARAM_RANGE(P_COUNT, "Balls", 2, MAX_BALLS, 3),
+};
+
 
 #define PALETTE_SIZE 6
 
