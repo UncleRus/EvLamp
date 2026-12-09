@@ -157,11 +157,16 @@ example:
 idf.py -p /dev/ttyUSB0 monitor
 ```
 
-or, without ESP-IDF installed, with `esptool` (or any serial terminal):
+or, without ESP-IDF installed, with any serial terminal. `pyserial` brings one that is enough
+for this job:
 
 ```
-python -m esptool --chip esp32 -p /dev/ttyUSB0 monitor
+python -m serial.tools.miniterm /dev/ttyUSB0 115200
 ```
+
+`picocom -b 115200 /dev/ttyUSB0` or `screen /dev/ttyUSB0 115200` work as well. Note that
+`esptool` has no `monitor` command: it flashes and talks to the bootloader, not to a running
+application.
 
 Press the `EN` button to reboot the board and copy the output starting from `Starting EvLamp`
 up to `HTTPD started on port 80`. If the web interface misbehaves, a screenshot of the page and

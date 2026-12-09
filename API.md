@@ -24,6 +24,10 @@ called from a web page hosted on another site.
 - [Reset parameters of all effects](#reset-parameters-of-all-effects)
 - [Get current effect parameters](#get-current-effect-parameters)
 - [Set effect parameters](#set-effect-parameters)
+- [Get list of GIF files](#get-list-of-gif-files)
+- [Upload a GIF file](#upload-a-gif-file)
+- [Download a GIF file](#download-a-gif-file)
+- [Delete a GIF file](#delete-a-gif-file)
 - [Upload a firmware image](#upload-a-firmware-image)
 
 ---
@@ -161,7 +165,9 @@ called from a web page hosted on another site.
   "ap": {
     /* Access Point settings, only makes sense in AP mode */
     "ssid": <String, SSID of Access Point>,
-    "channel": <Integer, Channel number>,
+    "channel": <Integer, Channel number, 0 - pick automatically, otherwise 1..11. Higher
+                channels are rejected: the driver runs with the worldwide country code,
+                which does not allow them>,
     "password": <String, Optional. 8..63 characters - set a new WPA2 password,
                  empty string - remove the password, the Access Point becomes open,
                  omitted - keep the saved password>,
@@ -712,6 +718,8 @@ curl -X POST -H "Content-Type: application/octet-stream" \
 | `name`                       | Meaning                                                     |
 |------------------------------|-------------------------------------------------------------|
 | `ESP_ERR_NOT_SUPPORTED`      | The partition table has no spare application slot           |
-| `ESP_ERR_INVALID_ARG`        | Not an EvLamp image for this chip, or an empty request body |
+| `ESP_ERR_INVALID_ARG`        | Not an EvLamp image for this chip, an empty request body, or a wrong `Content-Type` |
 | `ESP_ERR_INVALID_SIZE`       | The image is larger than the application slot               |
+| `ESP_ERR_NO_MEM`             | Not enough memory for the upload buffer                     |
+| `ESP_FAIL`                   | The connection broke before the whole body was received     |
 | `ESP_ERR_OTA_VALIDATE_FAILED`| The image was written but rejected by the image verifier    |
