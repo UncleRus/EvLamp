@@ -76,6 +76,7 @@ idf_component_register(
 		effects/tor3d.c
 		effects/tvstatic.c
 		effects/warp.c
+		effects/radar.c
 
 	EMBED_FILES
 		${EMBED}/web/jquery.js

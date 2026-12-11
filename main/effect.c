@@ -41,6 +41,7 @@
 #include "effects/tor3d.h"
 #include "effects/tvstatic.h"
 #include "effects/warp.h"
+#include "effects/radar.h"
 
 const effect_descriptor_t effects[] = {
     DESCR_EFFECT_LAMP,
@@ -78,6 +79,7 @@ const effect_descriptor_t effects[] = {
     DESCR_EFFECT_TOR3D,
     DESCR_EFFECT_TVSTATIC,
     DESCR_EFFECT_WARP,
+    DESCR_EFFECT_RADAR,
 };
 
 const size_t effects_count = sizeof(effects) / sizeof(effect_descriptor_t);

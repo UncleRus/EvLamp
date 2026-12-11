@@ -54,7 +54,7 @@ static void add_button(const char *name, size_t id, gpio_num_t gpio, uint8_t pre
         return;
     }
 
-    ESP_LOGI(TAG, "Button '%s': GPIO %d, active %s, pull-up: %s, autorepeat: %s",
+    ESP_LOGI(TAG, "    Button '%s': GPIO %d, active %s, pull-up: %s, autorepeat: %s",
         name, (int)gpio, pressed_level ? "high" : "low", pullup ? "on" : "off",
         autorepeat ? "on" : "off");
 }

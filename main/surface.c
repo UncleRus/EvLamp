@@ -320,25 +320,25 @@ esp_err_t surface_init()
         fb_height = matrix_height;
     }
     ESP_LOGI(TAG, "LED settings:");
-    ESP_LOGI(TAG, "  Type: %s", led_type_names[led_type]);
-    ESP_LOGI(TAG, "  Block: %dx%d (%d LEDs)", (int)block_width, (int)block_height, (int)block_leds);
-    ESP_LOGI(TAG, "  Blocks: %dx%d (%d), %d LEDs in total",
+    ESP_LOGI(TAG, "    Type: %s", led_type_names[led_type]);
+    ESP_LOGI(TAG, "    Block: %dx%d (%d LEDs)", (int)block_width, (int)block_height, (int)block_leds);
+    ESP_LOGI(TAG, "    Blocks: %dx%d (%d), %d LEDs in total",
         horizontal_blocks_count, vertical_blocks_count, (int)num_blocks, (int)num_leds);
-    ESP_LOGI(TAG, "  Matrix: %dx%d, rotation: %d degrees, framebuffer: %dx%d",
+    ESP_LOGI(TAG, "    Matrix: %dx%d, rotation: %d degrees, framebuffer: %dx%d",
         (int)matrix_width, (int)matrix_height, (int)surface_rotation * 90, (int)fb_width, (int)fb_height);
-    ESP_LOGI(TAG, "  Current: %d mA per LED, %d mA total limit", CONFIG_EL_SINGLE_LED_CURRENT_MA,
+    ESP_LOGI(TAG, "    Current: %d mA per LED, %d mA total limit", CONFIG_EL_SINGLE_LED_CURRENT_MA,
         (int)sys_settings.leds.current_limit);
-    ESP_LOGI(TAG, "  Maximum brightness: %d of 255 (hardware cap, applied on top of the user brightness)",
+    ESP_LOGI(TAG, "    Maximum brightness: %d of 255 (hardware cap, applied on top of the user brightness)",
         strip_brightness);
-    ESP_LOGI(TAG, "  FPS limit: %d", max_fps_for_leds(block_leds));
+    ESP_LOGI(TAG, "    FPS limit: %d", max_fps_for_leds(block_leds));
     ESP_LOGI(TAG, "LED block pinout:");
     for (size_t i = 0; i < num_blocks; i++)
     {
         if (GPIO_IS_VALID_OUTPUT_GPIO(rmt_gpio[i]))
-            ESP_LOGI(TAG, "  Block %d: GPIO %d, %dx%d", (int)i, rmt_gpio[i],
+            ESP_LOGI(TAG, "    Block %d: GPIO %d, %dx%d", (int)i, rmt_gpio[i],
                 (int)block_width, (int)block_height);
         else
-            ESP_LOGW(TAG, "  Block %d: GPIO %d is not available, disabled", (int)i, rmt_gpio[i]);
+            ESP_LOGW(TAG, "    Block %d: GPIO %d is not available, disabled", (int)i, rmt_gpio[i]);
     }
 
     // block strips are initialized by the surface task
