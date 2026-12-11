@@ -8,7 +8,7 @@ Display beautiful effects on one or more matrices of NxN WS2812B/SK6812/APA106/S
 
 ### Features
 
-- 35 very beautiful effects from different authors, each with set of parameters
+- 36 very beautiful effects from different authors, each with set of parameters
 - GIF effect: built-in animations plus your own GIF files uploaded from the web interface
 - WiFi connectivity in station or access point modes (support for DHCP/static IP addressing)
 - [JSON HTTP API for remote controlling](API.md)
@@ -139,7 +139,7 @@ The same images are attached to the release page. `EvLamp-<version>-<target>.bin
 image to be written at offset `0x0`:
 
 ```
-esptool.py --chip esp32 -p /dev/ttyUSB0 write_flash 0x0 EvLamp-1.1.2-esp32.bin
+esptool.py --chip esp32 -p /dev/ttyUSB0 write_flash 0x0 EvLamp-<version>-esp32.bin
 ```
 
 ## Troubleshooting and reporting issues
@@ -238,7 +238,7 @@ has a spare slot) or with a plain POST request:
 
 ```
 curl -X POST -H "Content-Type: application/octet-stream" \
-     --data-binary @EvLamp-1.1.2-esp32.bin http://192.168.4.1/api/ota
+     --data-binary @EvLamp-<version>-esp32.bin http://192.168.4.1/api/ota
 ```
 
 The image is written into the slot that is not running and the lamp restarts into it after about

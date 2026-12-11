@@ -696,11 +696,11 @@ The lamp restarts about two seconds after a successful upload.
 
 Header: `Content-Type: application/octet-stream`
 
-Body: raw firmware image, e.g. `EvLamp-1.1.2-esp32.bin`.
+Body: raw firmware image, e.g. `EvLamp-<version>-esp32.bin`.
 
 ```bash
 curl -X POST -H "Content-Type: application/octet-stream" \
-     --data-binary @EvLamp-1.1.2-esp32.bin http://192.168.4.1/api/ota
+     --data-binary @EvLamp-<version>-esp32.bin http://192.168.4.1/api/ota
 ```
 
 ### Response
