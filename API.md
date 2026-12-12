@@ -210,6 +210,8 @@ called from a web page hosted on another site.
   "vertical_blocks_count": <Integer, number of blocks vertically>,
   "type": <Integer, Type of LEDs. 0 - WS2812, 1 - SK6812, 2 - APA106, 3 - SM16703>,
   "surface_rotation": <Integer, Rotation of the whole surface clockwise: 0 - none, 1 - 90°, 2 - 180°, 3 - 270°>,
+  "led_current": <Integer, Current consumed by a single LED at full brightness in milliamps, 1..255.
+                  Take it from the LED datasheet: 60 for WS2812B, 80 for SK6812 RGBW.>,
   "current_limit": <Integer, Approximate limit of current consumed by all LEDs in milliamps.
                    The larger this value, the higher the maximum brightness.>,
 }
@@ -229,6 +231,7 @@ Single 16x16 WS2812B matrix:
   "vertical_blocks_count": 1,
   "type": 0,
   "surface_rotation": 0,
+  "led_current": 60,
   "current_limit": 5000
 }
 ```
@@ -249,6 +252,8 @@ Single 16x16 WS2812B matrix:
   "vertical_blocks_count": <Integer, number of blocks vertically>,
   "type": <Integer, Type of LEDs. 0 - WS2812, 1 - SK6812, 2 - APA106, 3 - SM16703>,
   "surface_rotation": <Integer, Rotation of the whole surface clockwise: 0 - none, 1 - 90°, 2 - 180°, 3 - 270°>,
+  "led_current": <Integer, Current consumed by a single LED at full brightness in milliamps, 1..255.
+                  Take it from the LED datasheet: 60 for WS2812B, 80 for SK6812 RGBW.>,
   "current_limit": <Integer, Approximate limit of current consumed by all LEDs in milliamps.
                    The larger this value, the higher the maximum brightness.>,
 }

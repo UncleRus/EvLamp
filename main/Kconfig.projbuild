@@ -194,8 +194,13 @@ menu "*** EvLamp configuration ***"
 			endchoice
 
 			config EL_SINGLE_LED_CURRENT_MA
-				int "Maximal current consuming by single pixel, mA (see in datasheet)"
+				int "Default maximal current consuming by single pixel, mA (see in datasheet)"
+				range 1 255
 				default 60
+				help
+					Initial value of the "Max current per LED, mA" setting. The setting
+					itself can be changed in the web interface and the API, so a board
+					with other LEDs does not need a rebuild.
 
 			config EL_MATRIX_MAX_CURRENT
 				int "Restrict maximal current consuming by all LEDs, mA"

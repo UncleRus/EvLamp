@@ -301,7 +301,7 @@ esp_err_t surface_init()
     }
 
     float max_brightness = ((float)sys_settings.leds.current_limit / (float)(block_leds * num_blocks)) /
-        (float)CONFIG_EL_SINGLE_LED_CURRENT_MA * 256.0f;
+        (float)sys_settings.leds.led_current * 256.0f;
     if (max_brightness > 255.0f)
         max_brightness = 255.0f;
     strip_brightness = max_brightness < 1.0f ? 1 : (uint8_t)max_brightness;
@@ -326,7 +326,7 @@ esp_err_t surface_init()
         horizontal_blocks_count, vertical_blocks_count, (int)num_blocks, (int)num_leds);
     ESP_LOGI(TAG, "    Matrix: %dx%d, rotation: %d degrees, framebuffer: %dx%d",
         (int)matrix_width, (int)matrix_height, (int)surface_rotation * 90, (int)fb_width, (int)fb_height);
-    ESP_LOGI(TAG, "    Current: %d mA per LED, %d mA total limit", CONFIG_EL_SINGLE_LED_CURRENT_MA,
+    ESP_LOGI(TAG, "    Current: %d mA per LED, %d mA total limit", (int)sys_settings.leds.led_current,
         (int)sys_settings.leds.current_limit);
     ESP_LOGI(TAG, "    Maximum brightness: %d of 255 (hardware cap, applied on top of the user brightness)",
         strip_brightness);

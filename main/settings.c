@@ -44,6 +44,7 @@ static const system_settings_t sys_defaults = {
         .vertical_blocks_count   = CONFIG_EL_MATRIX_VERTICAL_BLOCKS,
         .type                    = DEFAULT_LED_TYPE,
         .surface_rotation        = DEFAULT_SURFACE_ROTATION,
+        .led_current             = CONFIG_EL_SINGLE_LED_CURRENT_MA,
         .current_limit           = CONFIG_EL_MATRIX_MAX_CURRENT,
     },
 };
@@ -97,6 +98,12 @@ static bool sys_settings_fix_leds()
         sys_settings.leds.current_limit > CONFIG_EL_MATRIX_MAX_CURRENT)
     {
         sys_settings.leds.current_limit = sys_defaults.leds.current_limit;
+        fixed = true;
+    }
+    // The field is a uint8_t, so only the lower bound can be violated
+    if (!sys_settings.leds.led_current)
+    {
+        sys_settings.leds.led_current = sys_defaults.leds.led_current;
         fixed = true;
     }
 

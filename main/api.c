@@ -565,6 +565,7 @@ static esp_err_t get_settings_leds(httpd_req_t *req)
     cJSON_AddNumberToObject(res, "vertical_blocks_count", sys_settings.leds.vertical_blocks_count);
     cJSON_AddNumberToObject(res, "type", sys_settings.leds.type);
     cJSON_AddNumberToObject(res, "surface_rotation", sys_settings.leds.surface_rotation);
+    cJSON_AddNumberToObject(res, "led_current", sys_settings.leds.led_current);
     cJSON_AddNumberToObject(res, "current_limit", sys_settings.leds.current_limit);
 
     return respond_json(req, res);
@@ -634,6 +635,13 @@ static esp_err_t post_settings_leds(httpd_req_t *req)
     if (!cJSON_IsNumber(limit_item))
     {
         msg = "Field `current_limit` not found or invalid";
+        err = ESP_ERR_INVALID_ARG;
+        goto exit;
+    }
+    cJSON *led_current_item = cJSON_GetObjectItem(json, "led_current");
+    if (!cJSON_IsNumber(led_current_item))
+    {
+        msg = "Field `led_current` not found or invalid";
         err = ESP_ERR_INVALID_ARG;
         goto exit;
     }
@@ -709,6 +717,15 @@ static esp_err_t post_settings_leds(httpd_req_t *req)
     }
 
     size_t leds = block_width * block_height * horizontal_blocks_count * vertical_blocks_count;
+    uint32_t led_current = 0;
+    err = read_uint(led_current_item, "Field `led_current`", 1, LED_CURRENT_MAX,
+            &led_current, msg_buf, sizeof(msg_buf));
+    if (err != ESP_OK)
+    {
+        msg = msg_buf;
+        goto exit;
+    }
+
     uint32_t limit = 0;
     err = read_uint(limit_item, "Field `current_limit`", 1, (uint32_t) CONFIG_EL_MATRIX_MAX_CURRENT,
             &limit, msg_buf, sizeof(msg_buf));
@@ -718,7 +735,7 @@ static esp_err_t post_settings_leds(httpd_req_t *req)
         goto exit;
     }
 
-    if (limit < leds * CONFIG_EL_SINGLE_LED_CURRENT_MA / 50)
+    if (limit < leds * led_current / 50)
     {
         msg = "Current limit too low";
         err = ESP_ERR_INVALID_ARG;
@@ -731,6 +748,7 @@ static esp_err_t post_settings_leds(httpd_req_t *req)
     sys_settings.leds.vertical_blocks_count = vertical_blocks_count;
     sys_settings.leds.type = type;
     sys_settings.leds.surface_rotation = (uint8_t) surface_rotation_value;
+    sys_settings.leds.led_current = (uint8_t) led_current;
     sys_settings.leds.current_limit = limit;
 
     err = sys_settings_save();

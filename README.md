@@ -286,5 +286,6 @@ Also keep in mind:
   untrusted WiFi network;
 - no more than 8 LED matrices on the ESP32 and 4 on the ESP32-S3;
 - no more than 16 GIF files, 64 KiB each, 128x128 pixels max;
-- the LED brightness is limited by `Current limit, mA` setting (see the LEDs settings page) - do
-  not raise it beyond what your power supply can deliver.
+- the LED brightness is limited by two settings on the LEDs settings page: `Max current per LED, mA`
+  (take it from the LED datasheet) and `Current limit, mA` (what your power supply can deliver) -
+  do not raise the limit beyond what the supply can actually give.

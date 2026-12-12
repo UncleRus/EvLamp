@@ -336,6 +336,10 @@
 						</select>
 					</div>
 					<div class="ui-widget">
+						<label for="i_leds_led_current">Max current per LED, mA:</label>
+						<input type="number" id="i_leds_led_current" />
+					</div>
+					<div class="ui-widget">
 						<label for="i_leds_current_limit">Current limit, mA:</label>
 						<input type="number" id="i_leds_current_limit" />
 					</div>
@@ -758,6 +762,7 @@
 				vertical_blocks_count: parseInt($('#i_leds_vertical_blocks_count').val()),
 				type: parseInt($('#i_leds_type').val()),
 				surface_rotation: parseInt($('#i_leds_surface_rotation').val()),
+				led_current: parseInt($('#i_leds_led_current').val()),
 				current_limit: parseInt($('#i_leds_current_limit').val()),
 			};
 			console.log(data);
@@ -849,6 +854,7 @@
 				$('#i_leds_vertical_blocks_count').val(data.vertical_blocks_count);
 				$('#i_leds_type').val(data.type);
 				$('#i_leds_surface_rotation').val(data.surface_rotation);
+				$('#i_leds_led_current').val(data.led_current);
 				$('#i_leds_current_limit').val(data.current_limit);
 
 				$('#i_leds_vertical_blocks_count').change();

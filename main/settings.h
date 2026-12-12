@@ -32,6 +32,9 @@ typedef struct
         uint8_t vertical_blocks_count;
         uint8_t type;
         uint8_t surface_rotation;
+        // Current consumed by a single LED at full brightness, mA. The total
+        // limit below is divided by it to get the hardware brightness cap.
+        uint8_t led_current;
         uint32_t current_limit;
     } leds;
 } system_settings_t;

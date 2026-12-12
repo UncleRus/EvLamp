@@ -99,6 +99,11 @@ typedef enum {
 #define MIN_BLOCK_SIZE 8
 #define MAX_BLOCK_SIZE 128
 
+// Current consumed by a single LED at full brightness, mA. WS2812B draws up to
+// 60 mA, SK6812 RGBW up to 80 mA; the upper bound of the setting keeps a typo
+// from making the brightness cap meaningless.
+#define LED_CURRENT_MAX 255
+
 // espressif/led_strip transmits a '1' bit in 1.5 us (worst case for WS2812
 // and SK6812), i.e. 36 us per LED, plus a 280 us reset. The limit keeps a 5%
 // margin for effect rendering: 25 FPS at 1024 LEDs, 50 FPS at 512 LEDs.
