@@ -58,6 +58,15 @@ esp_err_t effect_nuclear_prepare(framebuffer_t *fb)
     return ESP_OK;
 }
 
+void effect_nuclear_release()
+{
+    if (map)
+    {
+        free(map);
+        map = NULL;
+    }
+}
+
 esp_err_t effect_nuclear_run(framebuffer_t *fb)
 {
     CHECK(fb_begin(fb));

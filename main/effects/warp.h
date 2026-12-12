@@ -12,6 +12,6 @@ esp_err_t effect_warp_prepare(framebuffer_t *fb);
 
 esp_err_t effect_warp_run(framebuffer_t *fb);
 
-#define DESCR_EFFECT_WARP DECL_EFFECT_FULL(warp, "Warp")
+#define DESCR_EFFECT_WARP DECL_EFFECT_PREP(warp, "Warp")
 
 #endif /* __EFFECTS_WARP_H__ */

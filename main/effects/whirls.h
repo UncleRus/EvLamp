@@ -12,6 +12,6 @@ esp_err_t effect_whirls_prepare(framebuffer_t *fb);
 
 esp_err_t effect_whirls_run(framebuffer_t *fb);
 
-#define DESCR_EFFECT_WHIRLS DECL_EFFECT_FULL(whirls, "Whirls")
+#define DESCR_EFFECT_WHIRLS DECL_EFFECT_PREP(whirls, "Whirls")
 
 #endif /* __EFFECTS_WHIRLS_H__ */

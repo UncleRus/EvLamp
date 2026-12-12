@@ -12,6 +12,6 @@ esp_err_t effect_diagonals_prepare(framebuffer_t *fb);
 
 esp_err_t effect_diagonals_run(framebuffer_t *fb);
 
-#define DESCR_EFFECT_DIAGONALS DECL_EFFECT_FULL(diagonals, "Diagonal movements")
+#define DESCR_EFFECT_DIAGONALS DECL_EFFECT_PREP(diagonals, "Diagonal movements")
 
 #endif /* __EFFECTS_DIAGONALS_H__ */

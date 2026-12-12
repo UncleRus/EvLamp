@@ -15,6 +15,6 @@ esp_err_t effect_fireflies_prepare(framebuffer_t *fb);
 
 esp_err_t effect_fireflies_run(framebuffer_t *fb);
 
-#define DESCR_EFFECT_FIREFLIES DECL_EFFECT_FULL(fireflies, "Fireflies")
+#define DESCR_EFFECT_FIREFLIES DECL_EFFECT_PREP(fireflies, "Fireflies")
 
 #endif /* __EFFECTS_FIREFLIES_H__ */

@@ -92,7 +92,7 @@ static nsgif_bitmap_cb_vt bitmap_callbacks = {
     .get_rowspan = NULL
 };
 
-static void seed_builtin_gifs(void)
+static void seed_builtin_gifs()
 {
     if (!storage_gifs_seed_pending())
         return;
@@ -115,7 +115,7 @@ static void seed_builtin_gifs(void)
     ESP_LOGI(TAG, "Stored %u built-in GIFs into %s", (unsigned) builtin_gifs_count, GIF_STORAGE_DIR);
 }
 
-size_t effect_gif_count(void)
+size_t effect_gif_count()
 {
     return gifs_count;
 }
@@ -130,7 +130,7 @@ size_t effect_gif_size(size_t idx)
     return idx < gifs_count ? gifs[idx].size : 0;
 }
 
-void effect_gif_reload_list(void)
+void effect_gif_reload_list()
 {
     seed_builtin_gifs();
     gifs_count = storage_gifs_list(gifs, GIF_MAX_FILES);
@@ -296,7 +296,7 @@ esp_err_t effect_gif_validate(FILE *f, const char **err_msg)
     return ESP_OK;
 }
 
-static uint32_t pick_switch_delay_cs(void)
+static uint32_t pick_switch_delay_cs()
 {
     uint32_t period_cs = (uint32_t) PARAM_VAL(gif, P_PERIOD) * 100;
     if (!PARAM_VAL(gif, P_RANDOM_TIME))
@@ -321,7 +321,7 @@ static size_t pick_next_gif(size_t current, size_t count)
     return (current + 1) % count;
 }
 
-static void release_gif(void)
+static void release_gif()
 {
     if (gif)
     {
@@ -409,7 +409,7 @@ static bool should_switch(uint32_t time_cs)
             && (int32_t) (time_cs - next_switch_time) >= 0;
 }
 
-void effect_gif_release(void)
+void effect_gif_release()
 {
     release_gif();
     gif_info = NULL;

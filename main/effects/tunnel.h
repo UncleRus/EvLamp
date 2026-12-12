@@ -17,6 +17,6 @@ esp_err_t effect_tunnel_prepare(framebuffer_t *fb);
 
 esp_err_t effect_tunnel_run(framebuffer_t *fb);
 
-#define DESCR_EFFECT_TUNNEL DECL_EFFECT_FULL(tunnel, "Tunnel")
+#define DESCR_EFFECT_TUNNEL DECL_EFFECT_PREP(tunnel, "Tunnel")
 
 #endif /* __EFFECTS_TUNNEL_H__ */

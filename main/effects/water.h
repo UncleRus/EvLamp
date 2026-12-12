@@ -14,6 +14,6 @@ esp_err_t effect_water_prepare(framebuffer_t *fb);
 
 esp_err_t effect_water_run(framebuffer_t *fb);
 
-#define DESCR_EFFECT_WATER DECL_EFFECT_FULL(water, "Water")
+#define DESCR_EFFECT_WATER DECL_EFFECT_PREP(water, "Water")
 
 #endif /* __EFFECTS_WATER_H__ */

@@ -14,6 +14,6 @@ esp_err_t effect_crazybees_prepare(framebuffer_t *fb);
 
 esp_err_t effect_crazybees_run(framebuffer_t *fb);
 
-#define DESCR_EFFECT_CRAZYBEES DECL_EFFECT_FULL(crazybees, "Crazy bees")
+#define DESCR_EFFECT_CRAZYBEES DECL_EFFECT_PREP(crazybees, "Crazy bees")
 
 #endif /* __LED_EFFECTS_CRAZYBEES_H__ */

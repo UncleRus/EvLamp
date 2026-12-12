@@ -14,6 +14,6 @@ esp_err_t effect_relax_prepare(framebuffer_t *fb);
 
 esp_err_t effect_relax_run(framebuffer_t *fb);
 
-#define DESCR_EFFECT_RELAX DECL_EFFECT_FULL(relax, "Relax")
+#define DESCR_EFFECT_RELAX DECL_EFFECT_PREP(relax, "Relax")
 
 #endif /* __EFFECTS_RELAX_H__ */

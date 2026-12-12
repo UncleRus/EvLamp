@@ -12,30 +12,32 @@ typedef enum {
 
 #define EFFECT_PARAMS(name, count) effect_param_t effect_ ##name## _params[count]
 
-#define DECL_PARAM_RANGE(ID, NAME, MIN, MAX, DEF) [ID] = { .name = NAME, .min = MIN, .max = MAX, .def = DEF, .value = DEF, .type = PARAM_TYPE_RANGE }
-#define DECL_PARAM_BOOL(ID, NAME, DEF) [ID] = { .name = NAME, .min = 0, .max = 1, .def = DEF, .value = DEF, .type = PARAM_TYPE_BOOL }
+#define DECL_PARAM_RANGE(ID, NAME, MIN, MAX, DEF) [ID] = { .name = NAME, .min = MIN, .max = MAX, .def = DEF, .value = DEF, .type = PARAM_TYPE_RANGE, .items = NULL }
+#define DECL_PARAM_BOOL(ID, NAME, DEF) [ID] = { .name = NAME, .min = 0, .max = 1, .def = DEF, .value = DEF, .type = PARAM_TYPE_BOOL, .items = NULL }
 #define DECL_PARAM_ENUM(ID, NAME, DEF, ITEMS) [ID] = { .name = NAME, .min = 0, .max = sizeof(ITEMS) / sizeof((ITEMS)[0]) - 1, .def = DEF, .value = DEF, .type = PARAM_TYPE_ENUM, .items = ITEMS }
 
 #define PARAM_VAL(name, X) (effect_ ##name## _params[(X)].value)
 
-#define DECL_EFFECT_FULL(CODE, NAME) { \
-        .name = NAME, \
-        .prepare = effect_ ##CODE## _prepare, \
-        .run = effect_ ##CODE## _run, \
-        .params = effect_ ##CODE## _params, \
-        .params_count = sizeof(effect_ ##CODE## _params) / sizeof(effect_param_t) }
-
-#define DECL_EFFECT_FULL_R(CODE, NAME) { \
-        .name = NAME, \
-        .prepare = effect_ ##CODE## _prepare, \
-        .release = effect_ ##CODE## _release, \
-        .run = effect_ ##CODE## _run, \
-        .params = effect_ ##CODE## _params, \
-        .params_count = sizeof(effect_ ##CODE## _params) / sizeof(effect_param_t) }
-
 #define DECL_EFFECT_SHORT(CODE, NAME) { \
         .name = NAME, \
         .prepare = NULL, \
+        .release = NULL, \
+        .run = effect_ ##CODE## _run, \
+        .params = effect_ ##CODE## _params, \
+        .params_count = sizeof(effect_ ##CODE## _params) / sizeof(effect_param_t) }
+
+#define DECL_EFFECT_PREP(CODE, NAME) { \
+        .name = NAME, \
+        .prepare = effect_ ##CODE## _prepare, \
+        .release = NULL, \
+        .run = effect_ ##CODE## _run, \
+        .params = effect_ ##CODE## _params, \
+        .params_count = sizeof(effect_ ##CODE## _params) / sizeof(effect_param_t) }
+
+#define DECL_EFFECT_FULL(CODE, NAME) { \
+        .name = NAME, \
+        .prepare = effect_ ##CODE## _prepare, \
+        .release = effect_ ##CODE## _release, \
         .run = effect_ ##CODE## _run, \
         .params = effect_ ##CODE## _params, \
         .params_count = sizeof(effect_ ##CODE## _params) / sizeof(effect_param_t) }
@@ -56,8 +58,6 @@ typedef struct
 {
     char name[32];
     effect_prepare_cb prepare;
-    // Frees the resources allocated by prepare(). Called when another effect
-    // takes over; may be NULL.
     effect_release_cb release;
     effect_run_cb run;
     effect_param_t *params;

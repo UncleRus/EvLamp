@@ -368,6 +368,9 @@ bool surface_is_playing()
 
 esp_err_t surface_prepare_effect(size_t effect)
 {
+    if (effects[effect].release)
+        effects[effect].release();
+
     if (!effects[effect].prepare)
         return ESP_OK;
 
@@ -489,7 +492,7 @@ esp_err_t surface_show_pattern(const rgb_t *pixels, size_t width, size_t height)
 
 esp_err_t surface_resume()
 {
-    bool was_playing = pattern_was_playing;
+    const bool was_playing = pattern_was_playing;
     pattern_was_playing = false;
 
     CHECK(fb_begin(&framebuffer));
@@ -508,7 +511,7 @@ esp_err_t surface_set_effect(size_t num)
 {
     CHECK_ARG(num < effects_count);
 
-    size_t previous = vol_settings.effect;
+    const size_t previous = vol_settings.effect;
 
     esp_err_t res = surface_stop();
     if (res != ESP_OK)
@@ -520,8 +523,7 @@ esp_err_t surface_set_effect(size_t num)
         return res;
     }
 
-    // the previous effect is not going to be called again, so let it free its
-    // buffers (the GIF effect keeps a file copy and a decoded frame in memory)
+    // the previous effect is not going to be called again, so let it free its buffers
     if (previous < effects_count && effects[previous].release)
         effects[previous].release();
 
@@ -534,8 +536,7 @@ esp_err_t surface_set_effect(size_t num)
         res = effects[num].prepare(&framebuffer);
         if (res != ESP_OK)
         {
-            ESP_LOGE(TAG, "Could not prepare effect '%s' (%d): %s",
-                    effects[num].name, (int)num, esp_err_to_name(res));
+            ESP_LOGE(TAG, "Could not prepare effect '%s' (%d): %s", effects[num].name, (int)num, esp_err_to_name(res));
             CHECK(surface_play());
 
             return res;
@@ -544,7 +545,8 @@ esp_err_t surface_set_effect(size_t num)
 
     CHECK(surface_play());
 
-    ESP_LOGI(TAG, "Switched to effect '%s' (%d)", effects[num].name, num);
+    ESP_LOGI(TAG, "Switched to effect '%s' (%d), free heap: %lu bytes",
+        effects[num].name, num, esp_get_free_heap_size());
 
     return ESP_OK;
 }

@@ -18,6 +18,8 @@ extern EFFECT_PARAMS(waterfall, 4);
 
 esp_err_t effect_waterfall_prepare(framebuffer_t *fb);
 
+void effect_waterfall_release();
+
 esp_err_t effect_waterfall_run(framebuffer_t *fb);
 
 #define DESCR_EFFECT_WATERFALL DECL_EFFECT_FULL(waterfall, "Waterfall")

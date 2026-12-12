@@ -16,6 +16,6 @@ esp_err_t effect_polar_lights_prepare(framebuffer_t *fb);
 
 esp_err_t effect_polar_lights_run(framebuffer_t *fb);
 
-#define DESCR_EFFECT_POLAR_LIGHTS DECL_EFFECT_FULL(polar_lights, "Polar lights")
+#define DESCR_EFFECT_POLAR_LIGHTS DECL_EFFECT_PREP(polar_lights, "Polar lights")
 
 #endif /* __EFFECTS_POLAR_LIGHTS_H__ */

@@ -14,6 +14,6 @@ esp_err_t effect_sun_prepare(framebuffer_t *fb);
 
 esp_err_t effect_sun_run(framebuffer_t *fb);
 
-#define DESCR_EFFECT_SUN DECL_EFFECT_FULL(sun, "Sun radiation")
+#define DESCR_EFFECT_SUN DECL_EFFECT_PREP(sun, "Sun radiation")
 
 #endif /* __EFFECTS_SUN_H__ */

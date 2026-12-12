@@ -12,6 +12,6 @@ esp_err_t effect_radar_prepare(framebuffer_t *fb);
 
 esp_err_t effect_radar_run(framebuffer_t *fb);
 
-#define DESCR_EFFECT_RADAR DECL_EFFECT_FULL(radar, "Radar")
+#define DESCR_EFFECT_RADAR DECL_EFFECT_PREP(radar, "Radar")
 
 #endif /* EVLAMP_EFFECT_RADAR_H_ */

@@ -81,6 +81,15 @@ esp_err_t effect_waterfall_prepare(framebuffer_t *fb)
     return ESP_OK;
 }
 
+void effect_waterfall_release()
+{
+    if (map)
+    {
+        free(map);
+        map = NULL;
+    }
+}
+
 #define MAP_XY(x, y) ((y) * fb->width + (x))
 
 esp_err_t effect_waterfall_run(framebuffer_t *fb)

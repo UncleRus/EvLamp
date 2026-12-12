@@ -103,12 +103,6 @@ static void matrix_fade_column(framebuffer_t *fb, size_t x, int fade)
 
 esp_err_t effect_matrix_prepare(framebuffer_t *fb)
 {
-    if (columns && columns_count != fb->width)
-    {
-        free(columns);
-        columns = NULL;
-    }
-
     if (!columns)
     {
         columns = calloc(fb->width, sizeof(matrix_drop_t));
@@ -138,11 +132,17 @@ esp_err_t effect_matrix_prepare(framebuffer_t *fb)
     return ESP_OK;
 }
 
+void effect_matrix_release()
+{
+    if (columns)
+    {
+        free(columns);
+        columns = NULL;
+    }
+}
+
 esp_err_t effect_matrix_run(framebuffer_t *fb)
 {
-    if (!columns || columns_count != fb->width)
-        CHECK(effect_matrix_prepare(fb));
-
     int64_t now_us = esp_timer_get_time();
     int64_t delta_us = now_us - last_us;
     last_us = now_us;

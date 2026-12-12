@@ -12,8 +12,9 @@
 extern EFFECT_PARAMS(tor3d, 4);
 
 esp_err_t effect_tor3d_prepare(framebuffer_t *fb);
+
 esp_err_t effect_tor3d_run(framebuffer_t *fb);
 
-#define DESCR_EFFECT_TOR3D DECL_EFFECT_FULL(tor3d, "Tor 3D")
+#define DESCR_EFFECT_TOR3D DECL_EFFECT_PREP(tor3d, "Tor 3D")
 
 #endif /* EVLAMP_EFFECT_TOR3D_H_ */

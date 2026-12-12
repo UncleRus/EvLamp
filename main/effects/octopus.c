@@ -65,6 +65,15 @@ esp_err_t effect_octopus_prepare(framebuffer_t *fb)
     return ESP_OK;
 }
 
+void effect_octopus_release()
+{
+    if (map)
+    {
+        free(map);
+        map = NULL;
+    }
+}
+
 esp_err_t effect_octopus_run(framebuffer_t *fb)
 {
     CHECK(fb_begin(fb));

@@ -15,6 +15,8 @@ extern EFFECT_PARAMS(nuclear, 1);
 
 esp_err_t effect_nuclear_prepare(framebuffer_t *fb);
 
+void effect_nuclear_release();
+
 esp_err_t effect_nuclear_run(framebuffer_t *fb);
 
 #define DESCR_EFFECT_NUCLEAR DECL_EFFECT_FULL(nuclear, "Nuclear Noise")

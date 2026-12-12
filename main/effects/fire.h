@@ -16,6 +16,6 @@ esp_err_t effect_fire_prepare(framebuffer_t *fb);
 
 esp_err_t effect_fire_run(framebuffer_t *fb);
 
-#define DESCR_EFFECT_FIRE DECL_EFFECT_FULL(fire, "Fire")
+#define DESCR_EFFECT_FIRE DECL_EFFECT_PREP(fire, "Fire")
 
 #endif /* __EFFECTS_FIRE_H__ */

@@ -16,6 +16,6 @@ esp_err_t effect_metaballs_prepare(framebuffer_t *fb);
 
 esp_err_t effect_metaballs_run(framebuffer_t *fb);
 
-#define DESCR_EFFECT_METABALLS DECL_EFFECT_FULL(metaballs, "Metaballs")
+#define DESCR_EFFECT_METABALLS DECL_EFFECT_PREP(metaballs, "Metaballs")
 
 #endif /* __EFFECTS_METABALLS_H__ */
